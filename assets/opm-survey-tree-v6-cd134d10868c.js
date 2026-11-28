@@ -44,9 +44,9 @@
     let done=0,open=0,deferred=0,labs=0;
     for(const row of data) {
       if(doneStatus(row)) done++;
+      else if(typeof isSurveyOpen==="function"&&isSurveyOpen(row)) open++;
       else if(labsStatus(row)) labs++;
       else if(deferredStatus(row)) deferred++;
-      else open++;
     }
     const total=data.length;
     return {total,done,pending:total-done,open,deferred,labs,ratio:total?100*done/total:0};
@@ -236,7 +236,7 @@
     let scoped=d.scoped;
     if(mode==='total'||mode==='month'||mode==='day')scoped=scoped.filter(doneStatus);
     else if(mode==='surveyPending')scoped=scoped.filter(r=>!doneStatus(r));
-    else if(mode==='surveyOpen')scoped=scoped.filter(r=>!doneStatus(r)&&!deferredStatus(r)&&!labsStatus(r));
+    else if(mode==='surveyOpen')scoped=scoped.filter(r=>typeof isSurveyOpen==='function'?isSurveyOpen(r):(!doneStatus(r)&&!deferredStatus(r)&&!labsStatus(r)));
     else if(mode==='deferred')scoped=scoped.filter(r=>!doneStatus(r)&&deferredStatus(r)&&!labsStatus(r));
     else if(mode==='deferredLabs')scoped=scoped.filter(r=>!doneStatus(r)&&labsStatus(r));
     if(mode==='month')scoped=scoped.filter(r=>dateISO(r).slice(0,7)===d.date.slice(0,7));
@@ -250,7 +250,7 @@
       catch(e){console.warn('Survey organizational filter unavailable',e);return [];}
     }
     const q=state.peopleSearch.trim().toLocaleLowerCase('ar');
-    if(q)scoped=scoped.filter(r=>[r.name,r.sap,r.nid,r.workplace,r.empStatus,r.status,r.jobAr||r.job].some(v=>String(v??'').toLocaleLowerCase('ar').includes(q)));
+    if(q)scoped=scoped.filter(r=>[r.name,r.phone,r.sap,r.nid,r.workplace,r.empStatus,r.status,r.jobAr||r.job].some(v=>String(v??'').toLocaleLowerCase('ar').includes(q)));
     return scoped;
   }
   function renderPeople(){
@@ -261,12 +261,13 @@
     const pages=Math.max(1,Math.ceil(list.length/60));state.peoplePage=Math.min(Math.max(1,state.peoplePage),pages);
     const from=(state.peoplePage-1)*60;
     const view=list.slice(from,from+60);
-    const columns=[['name','الاسم'],['sap','SAP'],['workplace','موقع العمل'],['group','المجموعة'],['building','المبنى'],['department','الإدارة'],['activity','النشاط'],['empStatus','موقف التشغيل'],['date','التاريخ'],['job','الوظيفة'],['status','حالة الاستبيان']];
+    const columns=[['name','الاسم'],['phone','رقم التليفون'],['sap','SAP'],['workplace','موقع العمل'],['group','المجموعة'],['building','المبنى'],['department','الإدارة'],['activity','النشاط'],['empStatus','موقف التشغيل'],['date','التاريخ'],['job','الوظيفة'],['status','حالة الاستبيان']];
     const orgField=(row,key)=>{try{return window.__orgFilters?.value?.(row,key)||row[key]||'—';}catch(_){return row[key]||'—';}};
+    const phoneField=(row)=>{const p=String(row?.phone||'').trim();if(p&&p!=='—'&&p!=='-')return p;try{const ref=window.__referencePersonByIds?.(row?.sap,row?.nid,row?.workplace);const rp=String(ref?.phone||'').trim();if(rp)return rp;}catch(_){}return '—';};
     host.hidden=false;
     host.innerHTML=`<div class="svt-people-heading"><div><h3>أسماء العاملين — ${heading}</h3><p>${number(list.length)} اسم مطابق · ${safe(scopeLabel())} · عرض من البيانات الحالية</p></div><div class="svt-people-actions"><button type="button" id="svtPeopleClose">إغلاق التفاصيل</button></div></div>
        <div class="svt-people-tools"><label class="svt-search-combo"><span aria-hidden="true">⌕</span><input id="svtPeopleSearch" type="search" placeholder="بحث بالاسم أو رقم SAP..." value="${safe(state.peopleSearch)}" aria-label="بحث في أسماء العاملين" autocomplete="off"></label><span class="svt-people-page-info">صفحة ${number(state.peoplePage)} من ${number(pages)}</span></div>
-       <div class="svt-people-table-wrap sv3-table-scroll"><table class="svt-people-table" id="svtPeopleTable" data-person-schema-v3="1" data-excel-ready="1" data-export-title="الاستبيانات"><thead><tr>${columns.map(([k,label])=>`<th data-person-field="${k}">${label}</th>`).join('')}</tr></thead><tbody>${view.map(r=>`<tr>${columns.map(([k])=>`<td>${safe(k==='job'?(r.jobAr||r.job||'—'):k==='date'?(dateISO(r)||'—'):['group','building','department','activity'].includes(k)?orgField(r,k):(r[k]||'—'))}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${columns.length}">لا توجد أسماء مطابقة لهذا الاختيار.</td></tr>`}</tbody></table></div>
+       <div class="svt-people-table-wrap sv3-table-scroll"><table class="svt-people-table" id="svtPeopleTable" data-person-schema-v3="1" data-excel-ready="1" data-export-title="الاستبيانات"><thead><tr>${columns.map(([k,label])=>`<th data-person-field="${k}">${label}</th>`).join('')}</tr></thead><tbody>${view.map(r=>`<tr>${columns.map(([k])=>`<td${k==='phone'?' dir="ltr"':''}>${safe(k==='phone'?phoneField(r):k==='job'?(r.jobAr||r.job||'—'):k==='date'?(dateISO(r)||'—'):['group','building','department','activity'].includes(k)?orgField(r,k):(r[k]||'—'))}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${columns.length}">لا توجد أسماء مطابقة لهذا الاختيار.</td></tr>`}</tbody></table></div>
        <div class="svt-people-pager"><button type="button" id="svtPeoplePrev" ${state.peoplePage===1?'disabled':''}>السابق</button><span>${number(from+(view.length?1:0))} – ${number(from+view.length)} من ${number(list.length)}</span><button type="button" id="svtPeopleNext" ${state.peoplePage===pages?'disabled':''}>التالي</button></div>`;
     const table=$('svtPeopleTable');if(table){
       table.__exportRows=list;

@@ -1,0 +1,526 @@
+/* OPM Documents V5: Portal-native executive frame, segmented switcher, smooth skeleton reveal. */
+#medicalFilesPanel .od-switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 14px;
+  padding: 2px 0;
+  flex-wrap: wrap;
+}
+#medicalFilesPanel .od-switch-title {
+  font-size: 22px;
+  font-weight: 850;
+  color: var(--ink, #20342F);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+#medicalFilesPanel .od-switch-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border, #DAE2DF);
+  border-radius: 12px;
+  background: var(--surface-2, #F1F4F2);
+  box-shadow: inset 0 1px 2px rgba(11, 34, 54, 0.04);
+}
+#medicalFilesPanel .od-switch-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted, #60716B);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  padding: 8px 16px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+#medicalFilesPanel .od-switch-tabs button:hover:not([aria-pressed="true"]) {
+  color: var(--ink, #20342F);
+  background: rgba(35, 127, 117, 0.08);
+}
+#medicalFilesPanel .od-switch-tabs button[aria-pressed="true"] {
+  background: var(--brand, #237F75);
+  color: #fff;
+  box-shadow: 0 2px 8px -2px rgba(11, 34, 54, 0.25);
+}
+html[data-theme="dark"] #medicalFilesPanel .od-switch-tabs button[aria-pressed="true"] {
+  background: #58cbb9;
+  color: #082c26;
+}
+
+#medicalFilesPanel .od-container {
+  position: relative;
+  border: 1px solid var(--border, #DAE2DF);
+  background: var(--surface, #FAFBF9);
+  border-radius: 16px;
+  overflow: hidden;
+  min-width: 0;
+  box-shadow: 0 12px 32px -22px rgba(11, 34, 54, 0.28);
+  animation: od-in .22s ease both;
+}
+#medicalFilesPanel .od-frame-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  min-height: 54px;
+  border-bottom: 1px solid var(--border, #DAE2DF);
+  background: linear-gradient(180deg, var(--raise, #FDFEFC) 0%, var(--surface, #FAFBF9) 100%);
+  font-size: 13px;
+  color: var(--muted, #60716B);
+  flex-wrap: wrap;
+}
+html[data-theme="dark"] #medicalFilesPanel .od-frame-bar {
+  background: linear-gradient(180deg, #132330 0%, #0f1c26 100%);
+}
+#medicalFilesPanel .od-state {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface-2, #F1F4F2);
+  border: 1px solid var(--border, #DAE2DF);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2, #3B504A);
+}
+html[data-theme="dark"] #medicalFilesPanel .od-state {
+  background: #132330;
+  color: #cfe0ea;
+}
+#medicalFilesPanel .od-state::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3a0;
+  flex: none;
+}
+#medicalFilesPanel .od-state[data-state="ready"] {
+  background: var(--brand-soft, #E3EEEA);
+  border-color: rgba(35, 127, 117, 0.28);
+  color: var(--brand-ink, #08625B);
+}
+html[data-theme="dark"] #medicalFilesPanel .od-state[data-state="ready"] {
+  background: #143635;
+  border-color: rgba(88, 203, 185, 0.35);
+  color: #9ce3d6;
+}
+#medicalFilesPanel .od-state[data-state="ready"]::before {
+  background: #16805A;
+  box-shadow: 0 0 0 3px rgba(22, 128, 90, 0.18);
+}
+#medicalFilesPanel .od-state[data-state="loading"]::before {
+  background: #D39124;
+  animation: od-pulse 1s ease-in-out infinite;
+}
+#medicalFilesPanel .od-state[data-state="error"]::before,
+#medicalFilesPanel .od-state[data-state="unconfirmed"]::before {
+  background: #BE3B2C;
+}
+
+#medicalFilesPanel .od-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#medicalFilesPanel .od-tools button,
+#medicalFilesPanel .od-tools a {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink, #20342F);
+  background: var(--raise, #FDFEFC);
+  border: 1px solid var(--border, #DAE2DF);
+  border-radius: 9px;
+  cursor: pointer;
+  text-decoration: none;
+  min-height: 35px;
+  padding: 5px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background .15s, border-color .15s, color .15s, transform .12s;
+}
+html[data-theme="dark"] #medicalFilesPanel .od-tools button,
+html[data-theme="dark"] #medicalFilesPanel .od-tools a {
+  background: #132330;
+  color: #e6eef3;
+  border-color: #263a49;
+}
+#medicalFilesPanel .od-tools button:hover,
+#medicalFilesPanel .od-tools a:hover {
+  background: var(--brand-soft, #E3EEEA);
+  border-color: var(--brand, #237F75);
+  color: var(--brand-ink, #08625B);
+  text-decoration: none;
+}
+html[data-theme="dark"] #medicalFilesPanel .od-tools button:hover,
+html[data-theme="dark"] #medicalFilesPanel .od-tools a:hover {
+  background: #183c3a;
+  border-color: #58cbb9;
+  color: #9ce3d6;
+}
+#medicalFilesPanel .od-tools button[aria-pressed="true"] {
+  background: var(--brand, #237F75);
+  border-color: var(--brand, #237F75);
+  color: #fff;
+}
+#medicalFilesPanel .od-tools button:focus-visible,
+#medicalFilesPanel .od-tools a:focus-visible,
+#medicalFilesPanel .od-switch-tabs button:focus-visible {
+  outline: 2px solid var(--brand, #237F75);
+  outline-offset: 2px;
+}
+
+#medicalFilesPanel .od-frame {
+  display: block;
+  width: 100%;
+  height: clamp(700px, calc(100vh - 150px), 1020px);
+  border: 0;
+  background: var(--bg, #EDEFEF);
+  opacity: 0;
+  transition: opacity .24s ease;
+}
+#medicalFilesPanel .od-container[data-phase="ready"] .od-frame,
+#medicalFilesPanel .od-container[data-phase="unconfirmed"] .od-frame {
+  opacity: 1;
+}
+
+/* Instant Branded Skeleton Overlay */
+#medicalFilesPanel .od-skeleton {
+  position: absolute;
+  inset: 55px 0 0 0;
+  z-index: 3;
+  padding: 20px;
+  background: var(--bg, #EDEFEF);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  pointer-events: none;
+  transition: opacity .22s ease, visibility .22s ease;
+}
+html[data-theme="dark"] #medicalFilesPanel .od-skeleton {
+  background: #0a141c;
+}
+#medicalFilesPanel .od-container[data-phase="ready"] .od-skeleton,
+#medicalFilesPanel .od-container[data-phase="unconfirmed"] .od-skeleton {
+  opacity: 0;
+  visibility: hidden;
+}
+#medicalFilesPanel .od-sk-hero {
+  height: 78px;
+  border-radius: 14px;
+  padding: 16px 20px;
+  background: linear-gradient(115deg, #0B2236 0%, #11304A 52%, #1D6C64 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+#medicalFilesPanel .od-sk-line {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  animation: od-shimmer 1.3s ease-in-out infinite;
+}
+#medicalFilesPanel .od-sk-title { width: 180px; height: 18px; }
+#medicalFilesPanel .od-sk-sub { width: 280px; max-width: 70%; height: 12px; opacity: 0.7; }
+#medicalFilesPanel .od-sk-search {
+  height: 74px;
+  border-radius: 14px;
+  background: var(--surface, #FAFBF9);
+  border: 1px solid var(--border, #DAE2DF);
+  animation: od-shimmer 1.3s ease-in-out infinite;
+}
+#medicalFilesPanel .od-sk-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+#medicalFilesPanel .od-sk-card {
+  height: 195px;
+  border-radius: 14px;
+  background: var(--surface, #FAFBF9);
+  border: 1px solid var(--border, #DAE2DF);
+  animation: od-shimmer 1.3s ease-in-out infinite;
+}
+html[data-theme="dark"] #medicalFilesPanel .od-sk-search,
+html[data-theme="dark"] #medicalFilesPanel .od-sk-card {
+  background: #0f1c26;
+  border-color: #263a49;
+}
+#medicalFilesPanel .od-sk-caption {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  align-self: center;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: var(--surface, #FAFBF9);
+  border: 1px solid var(--border, #DAE2DF);
+  color: var(--brand-ink, #08625B);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px -8px rgba(11, 34, 54, 0.25);
+}
+html[data-theme="dark"] #medicalFilesPanel .od-sk-caption {
+  background: #132330;
+  border-color: #263a49;
+  color: #9ce3d6;
+}
+#medicalFilesPanel .od-sk-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--border, #DAE2DF);
+  border-inline-start-color: var(--brand, #237F75);
+  border-radius: 50%;
+  animation: od-spin .75s linear infinite;
+}
+
+#medicalFilesPanel .od-note {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border, #DAE2DF);
+  background: var(--surface-2, #F1F4F2);
+  font-size: 11.5px;
+  color: var(--muted, #60716B);
+}
+html[data-theme="dark"] #medicalFilesPanel .od-note {
+  background: #0d1821;
+}
+#medicalFilesPanel .od-container[hidden],
+#medicalFilesPanel #odLegacyHeading[hidden],
+#medicalFilesPanel #mfLegacy[hidden] {
+  display: none !important;
+}
+
+/* Fullscreen expanded workspace */
+#medicalFilesPanel .od-expanded {
+  position: fixed;
+  inset: 14px;
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 80px rgba(7, 18, 27, 0.55);
+}
+#medicalFilesPanel .od-expanded .od-frame {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+@keyframes od-in { from { opacity: .6; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes od-pulse { 50% { opacity: .35; } }
+@keyframes od-shimmer { 50% { opacity: .55; } }
+@keyframes od-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 900px) {
+  #medicalFilesPanel .od-sk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  #medicalFilesPanel .od-switch { align-items: flex-start; flex-direction: column; }
+  #medicalFilesPanel .od-switch-title { font-size: 19px; }
+  #medicalFilesPanel .od-switch-tabs { width: 100%; }
+  #medicalFilesPanel .od-switch-tabs button { flex: 1; }
+  #medicalFilesPanel .od-expanded { inset: 4px; }
+  #medicalFilesPanel .od-tools { gap: 6px; }
+  #medicalFilesPanel .od-frame { height: calc(100dvh - 180px); min-height: 600px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #medicalFilesPanel .od-container,
+  #medicalFilesPanel .od-state::before,
+  #medicalFilesPanel .od-sk-line,
+  #medicalFilesPanel .od-sk-search,
+  #medicalFilesPanel .od-sk-card,
+  #medicalFilesPanel .od-sk-spinner { animation: none !important; }
+  #medicalFilesPanel .od-switch-tabs button,
+  #medicalFilesPanel .od-frame,
+  #medicalFilesPanel .od-skeleton { transition: none !important; }
+}
+
+/* === OPM Documents Simplified Wrapper V7 === */
+#medicalFilesPanel .od-switch {
+  margin: 0 0 10px !important;
+  padding: 0 !important;
+  gap: 10px !important;
+}
+#medicalFilesPanel .od-switch-title {
+  font-size: 17px !important;
+  font-weight: 800 !important;
+}
+#medicalFilesPanel .od-switch-tabs {
+  padding: 3px !important;
+  border-radius: 10px !important;
+}
+#medicalFilesPanel .od-switch-tabs button {
+  padding: 6px 14px !important;
+  font-size: 13px !important;
+}
+#medicalFilesPanel .od-container {
+  border-radius: 13px !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+}
+#medicalFilesPanel .od-frame-bar {
+  min-height: 42px !important;
+  padding: 6px 12px !important;
+}
+#medicalFilesPanel .od-state {
+  padding: 3px 10px !important;
+  font-size: 12px !important;
+}
+#medicalFilesPanel .od-note {
+  display: none !important;
+}
+#medicalFilesPanel .od-frame {
+  min-height: 700px !important;
+  height: calc(100vh - 185px) !important;
+}
+
+/* === Task 4: Modern Polished "أرقام الملفات الطبية" (#mfLegacy) — Light + Dark === */
+#odLegacyHeading {
+  margin: 0 0 12px !important;
+  padding: 12px 16px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--border, #dce5e1) !important;
+  background: var(--surface, #ffffff) !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#odLegacyHeading[hidden] { display: none !important; }
+#odLegacyHeading h2 {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: var(--ink, #14211e) !important;
+}
+#odLegacyHeading p {
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  color: var(--muted, #64746f) !important;
+}
+#mfLegacy .mf-search-card {
+  border: 1px solid var(--border, #dce5e1) !important;
+  border-radius: 14px !important;
+  background: var(--surface, #ffffff) !important;
+  padding: 16px 18px !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04) !important;
+}
+#mfLegacy .mf-kicker {
+  display: inline-flex !important;
+  padding: 3px 10px !important;
+  border-radius: 999px !important;
+  background: var(--brand-tint, #eef7f5) !important;
+  color: var(--brand-ink, #0c564d) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+#mfLegacy .mf-query {
+  display: flex !important;
+  gap: 10px !important;
+  align-items: stretch !important;
+  margin-top: 8px !important;
+}
+#mfLegacy #mfSearch {
+  flex: 1 !important;
+  border: 1.5px solid var(--border, #dce5e1) !important;
+  border-radius: 11px !important;
+  padding: 10px 14px !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  background: var(--surface-2, #f8faf9) !important;
+  color: var(--ink, #14211e) !important;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease !important;
+}
+#mfLegacy #mfSearch:focus {
+  outline: none !important;
+  border-color: var(--brand, #0f6b60) !important;
+  background: var(--surface, #ffffff) !important;
+  box-shadow: 0 0 0 3px var(--ring, rgba(15, 107, 96, 0.16)) !important;
+}
+#mfLegacy #mfSearchGo {
+  min-width: 112px !important;
+  border-radius: 11px !important;
+  border: 0 !important;
+  background: linear-gradient(135deg, #0f6b60 0%, #148073 100%) !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  font-size: 13.5px !important;
+  cursor: pointer !important;
+  box-shadow: 0 3px 10px rgba(15, 107, 96, 0.22) !important;
+  transition: filter .15s ease, transform .14s ease !important;
+}
+#mfLegacy #mfSearchGo:hover {
+  filter: brightness(1.07) !important;
+  transform: translateY(-1px) !important;
+}
+#mfLegacy .mf-toolbar {
+  margin-top: 12px !important;
+  padding: 10px 14px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--border, #dce5e1) !important;
+  background: var(--surface, #ffffff) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+}
+#mfLegacy .mf-toolbar button {
+  height: 35px !important;
+  padding: 0 13px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--border, #dce5e1) !important;
+  background: var(--surface-2, #f6f9f8) !important;
+  color: var(--ink-2, #2a3b36) !important;
+  font-weight: 700 !important;
+  font-size: 12.5px !important;
+  cursor: pointer !important;
+  transition: all .15s ease !important;
+}
+#mfLegacy .mf-toolbar button:hover:not(:disabled) {
+  border-color: var(--brand, #0f6b60) !important;
+  background: var(--brand-tint, #eef7f5) !important;
+  color: var(--brand-ink, #0c564d) !important;
+}
+#mfLegacy #mfAdd {
+  background: var(--brand-tint, #eef7f5) !important;
+  border-color: rgba(15, 107, 96, 0.35) !important;
+  color: var(--brand-ink, #0c564d) !important;
+}
+#mfLegacy .mf-list-pane {
+  margin-top: 12px !important;
+  border: 1px solid var(--border, #dce5e1) !important;
+  border-radius: 13px !important;
+  background: var(--surface, #ffffff) !important;
+  overflow: hidden !important;
+}
+#mfLegacy .mf-list-head {
+  padding: 12px 16px !important;
+  background: var(--surface-2, #f6f9f8) !important;
+  border-bottom: 1px solid var(--border, #dce5e1) !important;
+}
+html[data-theme="dark"] #odLegacyHeading,
+html[data-theme="dark"] #mfLegacy .mf-search-card,
+html[data-theme="dark"] #mfLegacy .mf-toolbar,
+html[data-theme="dark"] #mfLegacy .mf-list-pane {
+  background: #102029 !important;
+  border-color: #243d48 !important;
+}
+html[data-theme="dark"] #mfLegacy #mfSearch {
+  background: #0b171e !important;
+  border-color: #294652 !important;
+  color: #e6f4f1 !important;
+}
+html[data-theme="dark"] #mfLegacy .mf-toolbar button {
+  background: #152a35 !important;
+  border-color: #294652 !important;
+  color: #d6ebe7 !important;
+}

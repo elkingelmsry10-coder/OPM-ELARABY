@@ -29,7 +29,7 @@ function region(){return String(window.__dashboardRegion||document.documentEleme
 function today(){return window.__opmDate?.today?.()||new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 function role(){try{return JSON.parse(sessionStorage.getItem('opm:session:v154')||'null')?.role||''}catch(_){return ''}}
 function authorized(){return adapter?['admin','manager','doctor','allocator'].includes(state.serverRole):['admin','quesna','qc'].includes(role())}
-const state={open:false,locked:false,serverRole:'',role:'',ready:false,loading:false,basis:'',people:[],sourceVersion:'',attendanceDay:'',plan:null,config:{capacity:{},primary:{}},selectedClinic:'',query:'',all:false,revision:'',message:'',preview:true,published:false,tryId:0,serviceFilter:'all',compareOpen:false,attendanceVerified:false,peopleOpen:false,peopleScope:'assigned',peoplePage:0,peopleQuery:'',activeClinics:core.clinics.map(c=>c.id),activeDay:'',clinicPickerOpen:false,localShiftModified:false};
+const state={open:false,locked:false,serverRole:'',role:'',ready:false,loading:false,basis:'',people:[],sourceVersion:'',attendanceDay:'',plan:null,config:{capacity:{},primary:{},unmatchedDefault:'',unmatchedAssign:{}},selectedClinic:'',query:'',all:false,revision:'',message:'',preview:true,published:false,tryId:0,serviceFilter:'all',compareOpen:false,attendanceVerified:false,peopleOpen:false,peopleScope:'assigned',peoplePage:0,peopleQuery:'',activeClinics:core.clinics.map(c=>c.id),activeDay:'',clinicPickerOpen:false,localShiftModified:false,priorityMode:'wp_att',priorityCounts:{att:null,wp_att:null},unmatchedOpen:false};
 function emptyStats(){return {total:0,fit:0,psa:0,both:0}}
 function addPersonStats(stats,p){stats.total++;const fit=!!p?.fit,psa=!!p?.psa;if(fit&&psa)stats.both++;else if(fit)stats.fit++;else if(psa)stats.psa++;return stats}
 function addStats(a,b){a.total+=(b?.total||0);a.fit+=(b?.fit||0);a.psa+=(b?.psa||0);a.both+=(b?.both||0);return a}
@@ -37,8 +37,8 @@ function statsFromPeople(people){const s=emptyStats();(people||[]).forEach(p=>ad
 function statsValue(stats,kind){stats=stats||emptyStats();return kind==='fit'?stats.fit:kind==='psa'?stats.psa:kind==='both'?stats.both:stats.total}
 function filterLabel(kind){return kind==='fit'?'FIT فقط':kind==='psa'?'PSA فقط':kind==='both'?'FIT + PSA':'الكل'}
 function excelText(v){const t=String(v??'');return /^[=+@\-]/.test(t)?"'"+t:t}
-function loadPref(){try{const v=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');if(v&&typeof v==='object'){state.config.capacity=v.capacity||{};state.config.primary=v.primary||{}}}catch(_){} }
-function savePref(){try{localStorage.setItem(CFG_KEY,JSON.stringify(state.config))}catch(_){} }
+function loadPref(){try{const v=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');if(v&&typeof v==='object'){state.config.capacity=v.capacity||{};state.config.primary=v.primary||{};state.config.unmatchedDefault=typeof v.unmatchedDefault==='string'?v.unmatchedDefault:'';state.config.unmatchedAssign=(v.unmatchedAssign&&typeof v.unmatchedAssign==='object')?v.unmatchedAssign:{};if(v.priorityMode==='att'||v.priorityMode==='wp_att')state.priorityMode=v.priorityMode;}}catch(_){} }
+function savePref(){try{localStorage.setItem(CFG_KEY,JSON.stringify({...state.config,priorityMode:state.priorityMode}))}catch(_){} }
 // Daily selection is local-only: never interpreted as an approved central shift plan.
 function syncDayClinics(){
  const day=today();if(state.activeDay===day)return;
@@ -78,6 +78,102 @@ function renderShift(){
  }).join('');
  by('qnsShiftMeta').textContent=count===7?'كل العيادات تعمل في المعاينة الحالية':count===0?'لا توجد عيادات مختارة؛ ستظهر الأعداد كلها في يحتاج مراجعة':`${fmt(count)} عيادات تعمل · الأخرى خارج توزيع اليوم`;
 }
+function priorityTitle(mode){return mode==='att'?'الأولوية الأولى (الحضور الفعلي)':'الأولوية الثانية (العمل والحضور بنفس الموقع)';}
+function clinicOptionList(selected,includeDefaultOption=false){
+ const activeSet=new Set(state.activeClinics);
+ const opts=[];
+ if(includeDefaultOption)opts.push(`<option value="" ${!selected?'selected':''}>استخدام التوجيه العام</option>`);
+ else opts.push(`<option value="" ${!selected?'selected':''}>إبقاء في «يحتاج مراجعة»</option>`);
+ opts.push(`<option value="__balance__" ${selected==='__balance__'?'selected':''}>⚖️ توزيع متوازن على العيادات العاملة</option>`);
+ for(const c of core.clinics){
+  const closed=!activeSet.has(c.id);
+  opts.push(`<option value="${c.id}" ${selected===c.id?'selected':''}>${esc(c.name)}${closed?' (متوقفة اليوم)':''}</option>`);
+ }
+ return opts.join('');
+}
+function setPriorityMode(mode){
+ if(mode!=='att'&&mode!=='wp_att')return;
+ if(state.priorityMode===mode)return;
+ state.priorityMode=mode;savePref();
+ state.peoplePage=0;
+ refresh();
+ showNotice('تم تغيير مصدر التقسيم إلى '+priorityTitle(mode)+' وإعادة حساب التوزيع فورًا.');
+}
+function setUnmatchedDefault(target){
+ state.config.unmatchedDefault=target||'';
+ savePref();
+ if(state.ready){state.plan=makePlan(state.people);}
+ state.peoplePage=0;render();
+ const label=!target?'إبقاء في «يحتاج مراجعة»':target==='__balance__'?'توزيع متوازن على العيادات العاملة':(getClinic(target)?.name||target);
+ showNotice('تم تطبيق التوجيه العام لغير محددي المكان: '+label);
+}
+function setUnmatchedGroup(building,target){
+ if(!state.config.unmatchedAssign||typeof state.config.unmatchedAssign!=='object')state.config.unmatchedAssign={};
+ if(!target)delete state.config.unmatchedAssign[building];
+ else state.config.unmatchedAssign[building]=target;
+ savePref();
+ if(state.ready){state.plan=makePlan(state.people);}
+ state.peoplePage=0;render();
+}
+function clearUnmatchedAssignments(){
+ state.config.unmatchedDefault='';
+ state.config.unmatchedAssign={};
+ savePref();
+ if(state.ready){state.plan=makePlan(state.people);}
+ state.peoplePage=0;render();
+ showNotice('تم إعادة جميع غير محددي المكان إلى «يحتاج مراجعة».');
+}
+function renderOpsControls(){
+ const bar=by('qnsPriorityGroup');
+ if(bar){
+  const c1=state.priorityCounts?.att,c2=state.priorityCounts?.wp_att;
+  bar.querySelectorAll('[data-qns-priority]').forEach(btn=>{
+   const m=btn.dataset.qnsPriority;
+   const on=state.priorityMode===m;
+   btn.classList.toggle('is-active',on);
+   btn.setAttribute('aria-pressed',String(on));
+   const cntEl=btn.querySelector('[data-qns-pcount]');
+   if(cntEl){
+    const val=m==='att'?c1:c2;
+    cntEl.textContent=val==null?'':fmt(val);
+    cntEl.hidden=val==null;
+   }
+  });
+ }
+ const toggle=by('qnsUnmatchedToggle'),panel=by('qnsUnmatchedPanel');
+ if(!toggle||!panel)return;
+ const groups=state.plan?.unmatchedGroups||[];
+ const total=state.plan?.unmatchedTotal||0;
+ const routed=state.plan?.manualUnmatchedCount||0;
+ const remaining=total-routed;
+ const badge=toggle.querySelector('[data-qns-unmatched-badge]');
+ if(badge){
+  badge.textContent=!planReady()?'—':total===0?'0':remaining===0?`تم توجيه ${fmt(routed)}`:`${fmt(remaining)} من ${fmt(total)}`;
+ }
+ toggle.classList.toggle('qns9-has-pending',planReady()&&remaining>0);
+ toggle.classList.toggle('qns9-all-routed',planReady()&&total>0&&remaining===0);
+ toggle.setAttribute('aria-expanded',String(!!state.unmatchedOpen));
+ panel.hidden=!state.unmatchedOpen;
+ if(panel.hidden)return;
+ const defSelect=by('qnsUnmatchedDefault');
+ if(defSelect)defSelect.innerHTML=clinicOptionList(state.config.unmatchedDefault,false);
+ const list=by('qnsUnmatchedList');
+ if(!list)return;
+ if(!planReady()){list.innerHTML='<p class="qns9-empty">بانتظار تحميل بيانات التوزيع…</p>';return;}
+ if(!groups.length){list.innerHTML='<p class="qns9-empty">لا يوجد أشخاص بدون مكان محدد في النطاق الحالي — كل الأسماء مطابقة للمباني الرسمية.</p>';return;}
+ list.innerHTML=groups.map(g=>{
+  const cur=g.explicit||'';
+  const effectiveLabel=!g.target?'في المراجعة':g.target==='__balance__'?'توزيع متوازن':(getClinic(g.target)?.name||g.target);
+  return `<div class="qns9-uitem${g.target?' is-routed':''}">
+   <div class="qns9-uinfo">
+    <strong>${esc(g.building)}</strong>
+    <small><b>${fmt(g.count)}</b> شخص · FIT ${fmt(g.stats.fit)} · PSA ${fmt(g.stats.psa)} · الاثنين ${fmt(g.stats.both)} · <em>${esc(effectiveLabel)}</em></small>
+   </div>
+   <select class="qns9-uselect" data-qns-um-building="${esc(g.building)}" aria-label="توجيه ${esc(g.building)}">${clinicOptionList(cur,true)}</select>
+  </div>`;
+ }).join('');
+}
+
 function idOf(p){return String(p?.sap||p?.SAP||p?.nid||p?.key||'').trim()}
 function normalized(v){return core.norm(v).replace(/^مبن[ىي]\s+/, '').replace(/^ال(?:مبني|مبنى)\s+/, '').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 const catalog=new Map(core.buildings.map(b=>[normalized(b.name),b]));
@@ -104,13 +200,18 @@ function canonicalData(){
  const target=api.population('wp');
  if(!target?.ready?.ok)return {ready:false,message:'مستهدف التحاليل غير جاهز.'};
  let population=target,basis='target',verified=false;
+ let pCounts={att:null,wp_att:null};
  if(fresh){
-  const att=api.population('wp_att');
-  if(a.dayVerified===false||!att?.ready?.ok)return {ready:false,message:'تعذر تأكيد ربط حضور اليوم بمواقع البصمة؛ خطة الأسماء السابقة مخفية.'};
-  population=att;basis='actual';verified=true;
+  const p1=api.population('att'),p2=api.population('wp_att');
+  if(p1?.ready?.ok)pCounts.att=(p1.targets||[]).filter(person=>!clinicLeadership(person)).length;
+  if(p2?.ready?.ok)pCounts.wp_att=(p2.targets||[]).filter(person=>!clinicLeadership(person)).length;
+  const chosen=state.priorityMode==='att'?p1:p2;
+  if(a.dayVerified===false||!chosen?.ready?.ok)return {ready:false,message:'تعذر تأكيد ربط حضور اليوم بمواقع البصمة؛ خطة الأسماء السابقة مخفية.'};
+  population=chosen;basis='actual';verified=true;
  }
  const all=population.targets||[],people=all.filter(person=>!clinicLeadership(person));
- return {ready:true,people,basis,basisLabel:verified?'الحضور الفعلي اليوم · قويسنا':'مستهدف تحاليل قويسنا · بدون شرط الحضور',attendanceReady:verified,sourceCount:all.length,excludedLeadership:all.length-people.length,warning:verified?'':'سيتم استخدام حضور اليوم عند التحقق منه؛ القيادات والمساهمون خارج توزيع العيادات.'};
+ const pLabel=state.priorityMode==='att'?'الأولوية الأولى · الحضور الفعلي بقويسنا':'الأولوية الثانية · العمل والحضور بنفس الموقع';
+ return {ready:true,people,basis,basisLabel:verified?pLabel:'مستهدف تحاليل قويسنا · بدون شرط الحضور',attendanceReady:verified,priorityCounts:pCounts,sourceCount:all.length,excludedLeadership:all.length-people.length,warning:verified?'':'سيتم استخدام حضور اليوم عند التحقق منه؛ القيادات والمساهمون خارج توزيع العيادات.'};
 }
 
 
@@ -136,7 +237,7 @@ function planReady(){return !!(state.ready&&state.plan)}
 function resetFilters(){state.selectedClinic='';state.query='';state.serviceFilter='all';state.all=false;state.peoplePage=0;state.peopleQuery='';state.peopleOpen=false;by('qnsSearch')&&(by('qnsSearch').value='');by('qnsPeopleSearch')&&(by('qnsPeopleSearch').value='');render()}
 function renderHeader(){
  const ready=planReady(),source=by('qnsMode');
- source.textContent=!ready?(state.loading?'جارٍ التحقق من المصدر':'المصدر غير متحقق'):state.basis==='actual'?(state.plan?.demand===0?'حضور قويسنا اليوم · صفر':'حضور قويسنا اليوم'):'مستهدف التحاليل بدون حضور';
+ source.textContent=!ready?(state.loading?'جارٍ التحقق من المصدر':'المصدر غير متحقق'):state.basis==='actual'?(state.plan?.demand===0?'حضور قويسنا اليوم · صفر':(state.priorityMode==='att'?'الأولوية الأولى · الحضور الفعلي':'الأولوية الثانية · العمل والحضور')):'مستهدف التحاليل بدون حضور';
  source.dataset.live=ready&&state.basis==='actual'?'yes':'no';
  by('qnsExport').disabled=!ready||state.loading||state.activeClinics.length===0||(state.basis==='actual'&&!state.attendanceVerified);
  by('qnsNotice').hidden=ready&&!(state.basis==='actual'&&!state.attendanceVerified);
@@ -146,7 +247,7 @@ function renderHeader(){
  const kpis=[['qnsKpiTarget',p?.demand,'مستهدف التحاليل'],['qnsKpiAssigned',p?.assigned,'تم توجيههم'],['qnsKpiPending',p?.pending,'يحتاج مراجعة']];
  for(const [id,value] of kpis){const e=by(id);e.querySelector('strong').textContent=ready?fmt(value):'—';}
  by('qnsKpiPending').dataset.warning=ready&&p.pending>0?'yes':'no';
- by('qnsSourceDescription').textContent=ready?(state.basis==='actual'?(state.plan?.demand===0?'لا يوجد حضور مستهدف للتوزيع؛ لا تُستخدم أسماء من نسخة سابقة.':'التوزيع من حضور قويسنا المؤكد اليوم. القائمتان لا تُجمعان.'):'يُستخدم المستهدف غير المعتمد على الحضور حتى يصل حضور قويسنا المؤكد.'):'التوزيع مخفي حتى التحقق من المصادر؛ لا تُستخدم خطة أسماء سابقة.';
+ by('qnsSourceDescription').textContent=ready?(state.basis==='actual'?(state.plan?.demand===0?'لا يوجد حضور مستهدف للتوزيع؛ لا تُستخدم أسماء من نسخة سابقة.':(state.priorityMode==='att'?'التوزيع من الأولوية الأولى (كل من حضر بقويسنا اليوم بصرف النظر عن موقع العمل).':'التوزيع من الأولوية الثانية (موقع العمل والحضور بقويسنا اليوم).')):'يُستخدم المستهدف غير المعتمد على الحضور حتى يصل حضور قويسنا المؤكد.'):'التوزيع مخفي حتى التحقق من المصادر؛ لا تُستخدم خطة أسماء سابقة.';
  if(ready&&state.excludedLeadership)by('qnsSourceDescription').textContent+=' · استُبعد '+fmt(state.excludedLeadership)+' من القيادات والمساهمين.';const changed=by('qnsLiveChange');if(!changed.textContent)changed.hidden=true;
  by('qnsExport').querySelector('span').textContent=state.peopleOpen?'Excel الأسماء':'Excel التوزيع والأسماء';
 }
@@ -189,7 +290,7 @@ function renderTable(){
  by('qnsRowCount').textContent=`${fmt(rows.length)} صف توزيع · ${serviceLabels[state.serviceFilter]} · ${clinicName}`;
  by('qnsTableBody').innerHTML=shown.map(r=>{
   const c=getClinic(r.clinic),from=getClinic(r.from);
-  const note=r.overflow?`من ${esc(from?.name||'العيادة المرجعية')}`:r.split?'مبنى مشترك':'مباشر';
+  const note=r.manualUnmatched?esc(r.reason):r.overflow?`من ${esc(from?.name||'العيادة المرجعية')}`:r.split?'مبنى مشترك':'مباشر';
   const selected=sv(r.stats);
   return `<tr><td class="qns6-td-building"><strong>${esc(r.building)}</strong></td>
     <td><span class="qns6-clinic-cell">${icon(r.clinic)}<span>${esc(c?.name||'')}</span></span></td>
@@ -254,7 +355,7 @@ function personNid(p){return String(p?.nid||p?.nationalId||p?.['الرقم ال�
 function personRows(){
  if(!state.plan)return[];
  const records=state.plan.records||[],assigned=[],assignedPeople=new Set();
- for(const r of records){for(const p of r.people||[]){assigned.push({p,building:r.building,clinic:r.clinic,reason:r.overflow?'موازنة من '+(getClinic(r.from)?.name||'عيادة مرجعية'):r.split?'مبنى مشترك':'مباشر',status:'موجه'});assignedPeople.add(p)}}
+ for(const r of records){for(const p of r.people||[]){assigned.push({p,building:r.building,clinic:r.clinic,reason:r.manualUnmatched?r.reason:r.overflow?'موازنة من '+(getClinic(r.from)?.name||'عيادة مرجعية'):r.split?'مبنى مشترك':'مباشر',status:'موجه'});assignedPeople.add(p)}}
  const pending=[];
  for(const p of uniqueSourcePeople())if(!assignedPeople.has(p)){
   const building=officialBuilding(p);
@@ -292,14 +393,14 @@ function renderPeople(){
  by('qnsPeoplePageInfo').textContent=`صفحة ${fmt(page+1)} من ${fmt(pages)}`;
  by('qnsPeoplePrev').disabled=page===0;by('qnsPeopleNext').disabled=page>=pages-1;
 }
-function render(){if(!state.open)return;renderShift();renderHeader();renderServices();renderCards();renderPeople();renderTable();renderSelectedClinic();renderLookup();}
+function render(){if(!state.open)return;renderShift();renderOpsControls();renderHeader();renderServices();renderCards();renderPeople();renderTable();renderSelectedClinic();renderLookup();}
 function showNotice(message,warning=false){const el=by('qnsNotice');el.hidden=false;status(message,warning);}
 async function refresh(){
  syncDayClinics();if(state.loading)return;state.loading=true;const previous=state.basis;showNotice('جارٍ قراءة مستهدف التحاليل والتأكد من حضور قويسنا…');
  try{
   const data=canonicalData();
   if(!data.ready){state.ready=false;state.plan=null;state.people=[];state.attendanceVerified=false;state.peopleOpen=false;state.excludedLeadership=0;state.message=data.message||'المصدر غير جاهز';render();return;}
-  state.people=data.people||[];state.excludedLeadership=data.excludedLeadership||0;state.basis=data.basis;state.attendanceVerified=!!data.attendanceReady;state.ready=true;state.message=data.warning||data.basisLabel||'';
+  state.people=data.people||[];state.priorityCounts=data.priorityCounts||{att:null,wp_att:null};state.excludedLeadership=data.excludedLeadership||0;state.basis=data.basis;state.attendanceVerified=!!data.attendanceReady;state.ready=true;state.message=data.warning||data.basisLabel||'';
   state.plan=makePlan(state.people);state.peoplePage=0;if(state.basis==='actual')state.attendanceDay=today();
   const changed=by('qnsLiveChange');changed.textContent=previous&&previous!==state.basis?'تغير مصدر التوزيع إلى '+(state.basis==='actual'?'حضور قويسنا الفعلي':'المستهدف غير المشروط بالحضور')+'. تمت إعادة الحساب دون جمع المصدرين.':'';
   changed.hidden=!changed.textContent;
@@ -315,7 +416,7 @@ async function exportExcel(){
   const quote=value=>'"'+String(/^[\s]*[=+@-]/.test(String(value??''))?"'"+String(value):value??'').replace(/"/g,'""')+'"';
   const csv='\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='عيادات_قويسنا_'+today()+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);return;
  }
- const src=state.basis==='actual'?'حضور قويسنا الفعلي اليوم':'مستهدف التحاليل بدون حضور';
+ const src=state.basis==='actual'?priorityTitle(state.priorityMode):'مستهدف التحاليل بدون حضور';
  const sheet1=[['العيادة','حالة التشغيل اليوم','الموجّه','FIT فقط','PSA فقط','FIT + PSA','غير مصنف','السعة المدخلة','المرجع قبل الموازنة','مصدر العدد'],...p.allocated.map(c=>[c.name,c.active?'تعمل':'متوقفة محليًا',c.total,c.stats.fit,c.stats.psa,c.stats.both,c.stats.unknown,c.capacity??'غير محددة',p.baseline[c.id]||0,src])];
  const sheet2=[['المبنى','العيادة','الإجمالي','FIT فقط','PSA فقط','FIT + PSA','غير مصنف','العيادة المرجعية','حصة الموازنة','السبب','المصدر'],...p.records.map(r=>[r.building,getClinic(r.clinic)?.name||'',r.count,r.stats.fit,r.stats.psa,r.stats.both,r.stats.unknown,getClinic(r.from)?.name||'',r.overflow?'نعم':'لا',r.reason,src])];
  const sheet3=[['المبنى المصدر','العيادة المرجعية','العيادة المستقبلة','العدد','FIT فقط','PSA فقط','FIT + PSA','السبب'],...(p.transfers||[]).map(t=>[t.building,getClinic(t.from)?.name||'',getClinic(t.to)?.name||'',t.count,t.stats.fit,t.stats.psa,t.stats.both,t.reason])];
@@ -340,7 +441,7 @@ async function exportExcel(){
 function configRender(){const wrap=by('qnsConfigBody');if(!wrap)return;
  wrap.innerHTML='<p class="qns6-config-note">هذه تفضيلات محلية للتجربة وليست سعات أو تحويلات معتمدة للخادم.</p>'+core.clinics.map(c=>`<label><span>${esc(c.name)} · سعة اختيارية</span><input data-cap="${c.id}" type="number" min="0" max="1000000" value="${esc(state.config.capacity[c.id]??'')}" placeholder="غير محددة"></label>`).join('')+core.buildings.filter(b=>b.eligible.length>1).map(b=>`<label><span>${esc(b.name)} · العيادة الأساسية</span><select data-primary="${esc(b.name)}"><option value="">التوزيع بين العيادات الرسمية</option>${b.eligible.map(id=>`<option value="${id}" ${state.config.primary[b.name]===id?'selected':''}>${esc(getClinic(id)?.name||id)}</option>`).join('')}</select></label>`).join('');
 }
-function applyConfig(){const next={capacity:{},primary:{}};
+function applyConfig(){const next={capacity:{},primary:{},unmatchedDefault:state.config.unmatchedDefault||'',unmatchedAssign:{...(state.config.unmatchedAssign||{})}};
  by('qnsConfigBody').querySelectorAll('[data-cap]').forEach(el=>{const v=el.value.trim();if(v){const n=core.nonnegative(v,1000000);if(n!==null)next.capacity[el.dataset.cap]=n;}});
  by('qnsConfigBody').querySelectorAll('[data-primary]').forEach(el=>{if(el.value)next.primary[el.dataset.primary]=el.value;});
  state.config=next;savePref();state.plan=makePlan(state.people);render();by('qnsConfig').open=false;showNotice('تم تطبيق إعدادات المعاينة المحلية وحساب التوزيع من جديد. لم يتم اعتماد خطة على الخادم.');
@@ -351,6 +452,11 @@ function bind(){
  by('opmQnsOpen')?.addEventListener('click',open);by('qnsClose')?.addEventListener('click',()=>close(true));
  by('qnsRefresh')?.addEventListener('click',refresh);by('qnsExport')?.addEventListener('click',exportExcel);
  by('qnsShiftToggle')?.addEventListener('click',()=>{state.clinicPickerOpen=!state.clinicPickerOpen;renderShift();});
+ by('qnsPriorityGroup')?.addEventListener('click',e=>{const b=e.target.closest('[data-qns-priority]');if(b)setPriorityMode(b.dataset.qnsPriority);});
+ by('qnsUnmatchedToggle')?.addEventListener('click',()=>{state.unmatchedOpen=!state.unmatchedOpen;renderOpsControls();});
+ by('qnsUnmatchedDefault')?.addEventListener('change',e=>setUnmatchedDefault(e.target.value));
+ by('qnsUnmatchedReset')?.addEventListener('click',clearUnmatchedAssignments);
+ by('qnsUnmatchedList')?.addEventListener('change',e=>{const sel=e.target.closest('[data-qns-um-building]');if(sel)setUnmatchedGroup(sel.dataset.qnsUmBuilding,sel.value);});
  by('qnsShiftPanel')?.addEventListener('click',e=>{
   const b=e.target.closest('[data-qns-active]');
   if(b){const id=b.dataset.qnsActive;applyClinicDay(state.activeClinics.includes(id)?state.activeClinics.filter(x=>x!==id):[...state.activeClinics,id]);return;}
@@ -394,6 +500,39 @@ function bootstrap(){const tabs=by('dashTabs'),parent=tabs?.querySelector('[data
   <div id="qnsNotice" class="qns6-notice" role="status" aria-live="polite">جارٍ تحميل التوزيع…</div><div id="qnsLiveChange" class="qns6-notice qns6-update" aria-live="polite" hidden></div>
   <section class="qns7-overview" aria-label="ملخص التوزيع"><button id="qnsKpiTarget" type="button"><span>المستهدف الحالي</span><strong>—</strong><small>عرض الأسماء</small></button><button id="qnsKpiAssigned" type="button"><span>تم توجيههم</span><strong>—</strong><small>أسماء الموجّهين</small></button><button id="qnsKpiPending" type="button"><span>يحتاج مراجعة</span><strong>—</strong><small>أسماء غير الموزعين</small></button><div class="qns7-source"><b>مصدر العدد</b><span id="qnsSourceDescription">من صفحة التحاليل</span><small>من مستهدف التحاليل وحضور اليوم</small></div></section>
   <div class="qns190-quick"><label for="qnsQuickSearch">ابحث عن العامل لمعرفة عيادته</label><input id="qnsQuickSearch" type="search" autocomplete="off" placeholder="الاسم أو رقم SAP" aria-label="بحث عن عيادة العامل"><button id="qnsQuickClear" type="button" class="qns6-btn">مسح</button></div><section id="qnsPeople" class="qns7-people" hidden><div class="qns7-people-head"><div><h3 id="qnsPeopleTitle">أسماء الأشخاص</h3><small id="qnsPeopleInfo">—</small></div><div class="qns7-people-actions"><input id="qnsPeopleSearch" type="search" autocomplete="off" placeholder="بحث بالاسم أو SAP أو المبنى" aria-label="بحث في الأشخاص"><button id="qnsPeopleClose" type="button" class="qns6-btn">إغلاق الأسماء</button></div></div><div class="qns7-people-scroll"><table data-person-schema="manual"><thead><tr><th>الاسم</th><th>SAP</th><th>الرقم القومي</th><th>المبنى</th><th>العيادة</th><th>التحليل</th><th>الموقف</th></tr></thead><tbody id="qnsPeopleBody"></tbody></table></div><div class="qns7-people-footer"><span>التصدير العلوي يشمل جميع الأسماء المطابقة، وليس الصفحة الظاهرة فقط.</span><div class="qns7-pager"><button id="qnsPeoplePrev" type="button">السابق</button><span id="qnsPeoplePageInfo"></span><button id="qnsPeopleNext" type="button">التالي</button></div></div></section>
+  <section class="qns9-opsbar" aria-label="إعدادات أولوية التقسيم وغير محددي المكان">
+   <div class="qns9-ops-block">
+    <span class="qns9-ops-label">أولوية التقسيم</span>
+    <div id="qnsPriorityGroup" class="qns9-priority-group" role="group" aria-label="اختيار أولوية التقسيم">
+     <button type="button" class="qns9-pbtn" data-qns-priority="att" aria-pressed="false" title="كل من بصم حضر فعليًا في قويسنا اليوم بصرف النظر عن موقع العمل">
+      <span aria-hidden="true">🥇</span>
+      <span><b>الأولوية الأولى</b><small>الحضور الفعلي</small></span>
+      <em data-qns-pcount hidden></em>
+     </button>
+     <button type="button" class="qns9-pbtn is-active" data-qns-priority="wp_att" aria-pressed="true" title="موقع العمل والحضور بنفس الموقع (قويسنا)">
+      <span aria-hidden="true">🥈</span>
+      <span><b>الأولوية الثانية</b><small>العمل والحضور بالموقع</small></span>
+      <em data-qns-pcount hidden></em>
+     </button>
+    </div>
+   </div>
+   <div class="qns9-ops-block qns9-ops-unmatched">
+    <span class="qns9-ops-label">غير محددي المكان</span>
+    <button id="qnsUnmatchedToggle" type="button" class="qns9-unmatched-btn" aria-controls="qnsUnmatchedPanel" aria-expanded="false">
+     ${ICONS.route}<span>توجيه غير محددي المكان</span><b data-qns-unmatched-badge>—</b><span aria-hidden="true">⌄</span>
+    </button>
+   </div>
+  </section>
+  <section id="qnsUnmatchedPanel" class="qns9-upanel" hidden aria-label="توجيه الأشخاص بدون مكان محدد">
+   <div class="qns9-upanel-head">
+    <div><strong>توجيه الأشخاص اللي ملهمش مكان محدد</strong><small>اختر عيادة عامة لكل غير محددي المكان، أو خصّص عيادة لكل مجموعة لوحدها.</small></div>
+    <div class="qns9-upanel-controls">
+     <label class="qns9-def-label"><span>التوجيه العام</span><select id="qnsUnmatchedDefault" class="qns9-uselect"></select></label>
+     <button id="qnsUnmatchedReset" type="button" class="qns6-btn">إعادة للمراجعة</button>
+    </div>
+   </div>
+   <div id="qnsUnmatchedList" class="qns9-ulist"></div>
+  </section>
   <section class="qns7-clinics-section"><div class="qns7-sectionbar"><div class="qns8-sectiontitle"><h3>العيادات</h3><button id="qnsShiftToggle" class="qns8-shift-toggle" type="button" aria-controls="qnsShiftPanel" aria-expanded="false"><span>عيادات اليوم</span><b data-qns-active-count>7/7</b><span aria-hidden="true">⌄</span></button></div><div id="qnsServiceTabs" class="qns6-filtergroup" aria-label="أنواع التحاليل"></div></div>
    <div id="qnsShiftPanel" class="qns8-shift-panel" hidden><div class="qns8-shift-row"><strong>حدّد العيادات اللي هتشتغل النهارده</strong><button type="button" data-qns-all-on class="qns8-all-on">تشغيل الكل</button></div><div id="qnsShiftChoices" class="qns8-shift-choices"></div><small id="qnsShiftMeta"></small><p>الاختيار محفوظ لهذا اليوم على هذا الجهاز فقط؛ ليس خطة مشتركة مع التمريض حتى الربط بالخادم.</p></div>
    <div id="qnsCards" class="qns7-clinics"></div><p class="qns7-tip">اضغط على رقم العيادة أو FIT أو PSA لعرض الأسماء ثم تصديرها.</p></section>
@@ -412,5 +551,5 @@ function bootstrap(){const tabs=by('dashTabs'),parent=tabs?.querySelector('[data
  else {navSync();if(role()==='qc'){state.locked=true;open();}}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootstrap,{once:true});else bootstrap();
-window.OPM_QNS_UI={open,close,refresh,getState:()=>({source:state.basis,verified:state.ready&&state.attendanceVerified,plan:state.plan,preview:true,serviceFilter:state.serviceFilter})};
+window.OPM_QNS_UI={open,close,refresh,setPriorityMode,setUnmatchedDefault,setUnmatchedGroup,getState:()=>({source:state.basis,priorityMode:state.priorityMode,unmatchedDefault:state.config.unmatchedDefault,unmatchedAssign:{...(state.config.unmatchedAssign||{})},verified:state.ready&&state.attendanceVerified,plan:state.plan,preview:true,serviceFilter:state.serviceFilter})};
 })();

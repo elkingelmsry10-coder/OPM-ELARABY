@@ -184,30 +184,24 @@
       timer = 0;
       return;
     }
-    if (timer || job) return;
+    if (timer || job || source && !error) return;
     timer = setTimeout(() => {
       timer = 0;
       refresh(false);
     }, Math.max(1500, retryAt - Date.now()));
   }
 
-  function refresh(fresh = false) {
+  function refresh(fresh = false, plan = null) {
     if (!eligible()) return Promise.resolve(status());
     if (job) return job;
     clearTimeout(timer);
     timer = 0;
     const currentSession = session;
     job = Promise.resolve().then(async () => {
-      const endpoint = String(window.OPM_GATEWAY_URL || "");
-      if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)) {
-        throw Error("رابط بوابة مرجعية الأورام غير مهيأ");
-      }
-      const url = new URL(endpoint);
-      const params = {op: "q", book, sheet, headers: "1", tq: query};
-      if (hash) params.ifHash = hash;
-      if (fresh) params.fresh = "1";
-      Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-      const reply = await window.__opmReadGviz(url.href, {format: "api", priority: 7, timeout: 18000});
+      const url = new URL("https://docs.google.com/spreadsheets/d/" + book + "/gviz/tq");
+      Object.entries({sheet, headers:"1", tq:query}).forEach(([key, value]) => url.searchParams.set(key, value));
+      const receipt = plan && [...plan.receipts.values()].find(item => item.params.sheet === sheet);
+      const reply = await window.__opmReadGviz(url.href, {fresh, priority:7, timeout:45000, expectedHash:receipt?.hash});
       if (session !== currentSession || !authorized()) return;
       const gw = reply?.gw;
       if (reply?.status !== "ok" || !gw?.hash || gw.stale || gw.refreshing || gw.pendingSourceCheck || gw.mode !== mode) {
@@ -236,7 +230,7 @@
   }
 
   window.__opmOncologyReference = {
-    rows, apply, refresh, status,
+    rows, apply, refresh, status, active:eligible,
     contains: row => !!source && authorized() && row?.[mark] === source
   };
   for (const event of ["dataUpdated", "referenceWorkforceUpdated", "dashboardTabChanged", "visibilitychange"]) {
