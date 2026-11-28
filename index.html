@@ -35,7 +35,7 @@ html.el-auth-resuming body::after{content:"جارٍ استعادة الجلسة�
  <script id="opm-native-charts-v137" src="assets/opm-v52-opm-native-charts-v137-1a41444d0000.js"></script>
 <script id="opm-lab-stable-view-v138" src="assets/opm-v52-opm-lab-stable-view-v138-759eccbf929c.js"></script>
 <script id="opm-runtime-v46" src="assets/opm-runtime-v608.js"></script>
-<script id="opm-network-v54" src="assets/opm-network-v607.js"></script>
+<script id="opm-network-v54" src="assets/opm-network-v607.js?v=6.2.7"></script>
  <script id="perf-shared-utils-2026-09-13" src="assets/opm-v52-perf-shared-utils-2026-09-13-1339bdbfca2a.js"></script>
  <script id="lab-ledger-v11" src="assets/opm-v52-lab-ledger-v11-3788b678359d.js"></script>
 <script id="opm-reference-org-v104" src="assets/opm-v52-opm-reference-org-v104-6aed300e4048.js"></script>
@@ -391,15 +391,15 @@ html.el-auth-resuming body::after{content:"جارٍ استعادة الجلسة�
     </div>
   </details>
 </section>
-<div class="panel tab-pane" data-dashboard-pane="details" id="opsPanel"><h2>لوحة المتابعة التفاعلية للحالات</h2><div class="muted">اضغط على أي بطاقة لعرض الأشخاص الحقيقيين فورًا. الربط بين النتيجة والإجراء يعتمد فقط على الحقول المسجلة في البيانات.</div><div class="ops-tabs" id="opsTabs"><button class="ops-active" data-ops="all">كل الحالات</button><button data-ops="completed">نفذ التحليل وظهرت نتيجة</button><button data-ops="pending">مطلوب تحليل ولم ينفذ بعد</button><button data-ops="highfit">FIT مرتفع ≥ 117</button><button data-ops="scopeHigh">FIT مرتفع + له منظار مسجل</button><button data-ops="psaResult">PSA ظهرت له نتيجة</button><button data-ops="prostateResult">PSA نتيجة + تأكيد بروستاتا مسجل</button><button data-ops="followup">كل حالات المتابعة المسجلة</button></div><div class="grid" id="opsCards"></div><div class="ops-filterbar"><input id="opsSearch" placeholder="بحث بالاسم أو SAP أو الموقع"><select id="opsSite"><option value="">كل المواقع</option></select><select id="opsType"><option value="all">كل المسارات</option><option value="FIT">FIT فقط</option><option value="PSA">PSA فقط</option></select><button onclick="clearOps()">إعادة ضبط</button><button onclick="exportRowsToExcel()">تصدير Excel كامل</button></div><div class="muted" id="opsCount"></div><div style="overflow:auto"><table><thead><tr><th>الاسم</th><th>رقم التليفون</th><th>نشاط</th><th>SAP</th><th>الرقم القومي</th><th>الموقع</th><th>قرية السكن</th><th>مركز السكن</th><th>موقف التشغيل</th><th>المسار</th><th>حالة التنفيذ</th><th>نتيجة FIT</th><th>نتيجة PSA</th><th>الإجراء المسجل</th></tr></thead><tbody id="opsRows"></tbody></table></div></div></main><div class="report-footer"><strong>مجموعة شركات العربي</strong> — الجهة المنفذة بالتعاون مع <strong>وزارة الصحة والسكان</strong> • مبادرات الرعاية الصحية للعاملين</div><script src="assets/opm-v52-block-034-13ce4073df7a.js?v=20261125b"></script>
+<div class="panel tab-pane" data-dashboard-pane="details" id="opsPanel"><h2>لوحة المتابعة التفاعلية للحالات</h2><div class="muted">اضغط على أي بطاقة لعرض الأشخاص الحقيقيين فورًا. الربط بين النتيجة والإجراء يعتمد فقط على الحقول المسجلة في البيانات.</div><div class="ops-tabs" id="opsTabs"><button class="ops-active" data-ops="all">كل الحالات</button><button data-ops="completed">نفذ التحليل وظهرت نتيجة</button><button data-ops="pending">مطلوب تحليل ولم ينفذ بعد</button><button data-ops="highfit">FIT مرتفع ≥ 117</button><button data-ops="scopeHigh">FIT مرتفع + له منظار مسجل</button><button data-ops="psaResult">PSA ظهرت له نتيجة</button><button data-ops="prostateResult">PSA نتيجة + تأكيد بروستاتا مسجل</button><button data-ops="followup">كل حالات المتابعة المسجلة</button></div><div class="grid" id="opsCards"></div><div class="ops-filterbar"><input id="opsSearch" placeholder="بحث بالاسم أو SAP أو الموقع"><select id="opsSite"><option value="">كل المواقع</option></select><select id="opsType"><option value="all">كل المسارات</option><option value="FIT">FIT فقط</option><option value="PSA">PSA فقط</option></select><button onclick="clearOps()">إعادة ضبط</button><button onclick="exportRowsToExcel()">تصدير Excel كامل</button></div><div class="muted" id="opsCount"></div><div style="overflow:auto"><table><thead><tr><th>الاسم</th><th>رقم التليفون</th><th>نشاط</th><th>SAP</th><th>الرقم القومي</th><th>الموقع</th><th>قرية السكن</th><th>مركز السكن</th><th>موقف التشغيل</th><th>المسار</th><th>حالة التنفيذ</th><th>نتيجة FIT</th><th>نتيجة PSA</th><th>الإجراء المسجل</th></tr></thead><tbody id="opsRows"></tbody></table></div></div></main><div class="report-footer"><strong>مجموعة شركات العربي</strong> — الجهة المنفذة بالتعاون مع <strong>وزارة الصحة والسكان</strong> • مبادرات الرعاية الصحية للعاملين</div><script src="assets/opm-v52-block-034-13ce4073df7a.js?v=6.2.7"></script>
  <script src="assets/opm-v52-block-035-1a6f4344d0de.js?v=20261125b"></script>
  <script data-opm-inline="opm-v52-block-036-9279b525fff4.js">
 !function(){function t(e){return String(e??"").replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[e]))}const e={requested:{label:"مطلوب",color:"#5b7590"},inprogress:{label:"قيد التنفيذ",color:"#0b7285"},done:{label:"مكتمل وسليم",color:"#168447"},flag:{label:"يستدعي متابعة",color:"#c8102e"},refused:{label:"رفض الإجراء",color:"#94a3b8"},unfit:{label:"غير لائق صحيًا",color:"#94a3b8"},other:{label:"غير مصنّف",color:"#94a3b8"}};window.__clinicalFilter=function(l,i){const o={scope:"scope",prostate:"prostate",cervix:"cervix",lung:"lung",smoking:"smoking"}[l];if(!o)return;let n=DATA.filter(e=>function(e){return""!==String(e??"").trim()}(e[o])),a={scope:"حالات المنظار والتأكيد المسجلة",prostate:"حالات تأكيد أورام البروستاتا المسجلة",cervix:"حالات فحص عنق الرحم المسجلة",lung:"حالات فحص/أشعة الرئة المسجلة",smoking:"حالات الإقلاع عن التدخين المسجلة"}[l]||"";i&&(n=n.filter(e=>(function(e){const l=String(e??"").trim();return l?/رافض/.test(l)?"refused":/غير لائق/.test(l)?"unfit":/جاري/.test(l)?"inprogress":/مطلوب|تحويل/.test(l)?"requested":/suspicion/i.test(l)||/positive/i.test(l)?"flag":/normal/i.test(l)||/negative/i.test(l)||/تم تلقي/.test(l)?"done":"other":null}(e[o])||"other")===i),a+=" — "+(e[i]?e[i].label:i));const r=document.createElement("div");r.className="panel tab-pane",r.dataset.dashboardPane="clinical",r.id="clinicalDetailsTemp";const s=$("clinicalDetailsTemp");s&&s.remove(),r.innerHTML="<h2>"+t(a)+'</h2><div class="muted">عدد الحالات: '+n.length.toLocaleString("en-US")+'</div><div style="overflow:auto;margin-top:10px"><table><thead><tr><th>الاسم</th><th>رقم التليفون</th><th>نشاط</th><th>SAP</th><th>الرقم القومي</th><th>الموقع</th><th>قرية السكن</th><th>مركز السكن</th><th>موقف التشغيل</th><th>الإجراء المسجل</th><th>FIT</th><th>PSA</th></tr></thead><tbody>'+n.slice(0,1e3).map(e=>`<tr><td>${t(e.name)}</td><td>${t(e.phone||"—")}</td><td>${t(__activityOf(e)||"—")}</td><td>${t(e.sap)}</td><td>${t(e.nid||"—")}</td><td>${t(e.workplace)}</td><td>${geoCell(e,1)}</td><td>${geoCell(e,0)}</td><td>${t(e.empStatus||"—")}</td><td>${t(e[o])}</td><td>${t(e.fitResult||"—")}</td><td>${t(e.psaResult||"—")}</td></tr>`).join("")+"</tbody></table></div>",$("clinicalPanel").after(r)}}();
 </script>
- <script src="assets/opm-v52-block-037-603a941b2739.js?v=25.0.0"></script>
+ <script src="assets/opm-v52-block-037-603a941b2739.js?v=6.2.7"></script>
  
 <!-- ==================== [JS MODULE: survey-sites-interactive-bars-v90 — Survey Sites Interactive Bars (v90)] ==================== -->
-<script id="survey-sites-interactive-bars-v90" src="assets/opm-v52-survey-sites-interactive-bars-v90-834e79960513.js"></script>
+<script id="survey-sites-interactive-bars-v90" src="assets/opm-v52-survey-sites-interactive-bars-v90-834e79960513.js?v=6.2.7"></script>
  <script src="assets/opm-v52-block-039-4ac99fc60da1.js?v=20261125b"></script>
  
 <!-- ==================== [JS MODULE: data-sources-config — Data Sources & Gateway URLs Configuration] ==================== -->
@@ -408,7 +408,7 @@ html.el-auth-resuming body::after{content:"جارٍ استعادة الجلسة�
 <!-- ==================== [JS MODULE: chronic-independent-source — Chronic Diseases Independent Source & Chunk Loader] ==================== -->
 <script src="assets/opm-chronic-values-v57-60cc8c306352.js"></script>
 <script id="chronic-independent-source" src="assets/opm-v52-chronic-independent-source-7b420e6a359e.js?v=6.0.1"></script>
- <script src="assets/opm-v52-block-042-b36607f57f39.js?v=6.0.3"></script>
+ <script src="assets/opm-v52-block-042-b36607f57f39.js?v=6.2.7"></script>
  <script data-opm-inline="opm-v52-block-043-8d5d2162f5f0.js">
 !function(){"use strict";function e(a){if(a&&"1"!==a.dataset.uxTable&&"chronicDataTable"!==a.id&&"1"!==a.dataset.excelReady&&(!a.classList||!a.classList.contains("combined-people-table")&&!a.classList.contains("simple-tests-table"))){a.dataset.excelReady="1";var n=document.createElement("div");n.className="table-export-bar";var o=document.createElement("button");o.type="button",o.className="excel-export-btn",o.textContent="تصدير Excel",o.onclick=function(){if(a.classList&&a.classList.contains("analysis-table")){var n=a.closest("#fit,#psa"),o=n&&"fit"===n.id?"FIT":n&&"psa"===n.id?"PSA":"";if(o&&"function"==typeof window.__analysisExport)return void window.__analysisExport(o)}var i=a.querySelector("caption"),s=i&&i.innerText||a.getAttribute("data-export-title")||a.id||"الجدول";window.exportAnyTableToExcel(a,s)},n.appendChild(o),a.parentNode.insertBefore(n,a)}}function t(){document.querySelectorAll("table").forEach(e)}"loading"===document.readyState?document.addEventListener("DOMContentLoaded",t):t();var a=window.__rafCoalesce?window.__rafCoalesce(t):t;window.__opmTableHub.subscribe(function(n){for(var o=0;o<n.length;o++)for(var i=n[o].addedNodes,s=0;s<i.length;s++){var r=i[s];if(1===r.nodeType&&("TABLE"===r.tagName||r.querySelector&&r.querySelector("table")))return void a()}})}();
 </script>
@@ -575,10 +575,10 @@ document.addEventListener("DOMContentLoaded",()=>{const e=document.querySelector
 <script id="tests-audit-v42" src="assets/opm-v52-tests-audit-v42-598d4d80451a.js"></script>
  
 <!-- ==================== [JS MODULE: el-auth-demo-controller — Authentication & Access Control Overlay] ==================== -->
-<script id="el-auth-demo-controller" src="assets/opm-v52-el-auth-demo-controller-4bb69d192ae7.js"></script>
+<script id="el-auth-demo-controller" src="assets/opm-v52-el-auth-demo-controller-4bb69d192ae7.js?v=6.2.7"></script>
  
 <!-- ==================== [JS MODULE: opm-unified-bar-js — Unified Status Bar & Live Differential Sync Scheduler] ==================== -->
-<script id="opm-unified-bar-js" src="assets/opm-unified-bar-v608.js"></script>
+<script id="opm-unified-bar-js" src="assets/opm-unified-bar-v608.js?v=6.2.7"></script>
 
 <!-- ==================== [JS MODULE: opm-v8-job-levels — Job Levels & Organizational Depth Breakdown] ==================== -->
 <script id="opm-v8-job-levels" src="assets/opm-v52-opm-v8-job-levels-fe512b831d0f.js"></script>
@@ -751,7 +751,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <!-- OPM UI refinement: surgical presentation-only layer; existing data and filtering modules untouched -->
 
 
-<script id="opm-v150-module" src="assets/opm-change-watch-v608.js"></script>
+<script id="opm-v150-module" src="assets/opm-change-watch-v608.js?v=6.2.7"></script>
 
 <script id="opm-hidden-target-review" src="assets/opm-hidden-target-review-3a711b652a.js"></script>
 
@@ -761,9 +761,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <script id="opm-other-sites-popover-v180" src="assets/opm-v52-opm-other-sites-popover-v180-a2feb1a965f6.js"></script>
 
 <link rel="stylesheet" href="assets/opm-survey-tree-v6.css?v=11.1.0" data-opm-survey-ui="v3">
-<script src="assets/opm-survey-tree-v6-cd134d10868c.js?v=20261125c" defer data-opm-survey-ui="v3"></script>
+<script src="assets/opm-survey-tree-v6-cd134d10868c.js?v=6.2.7" defer data-opm-survey-ui="v3"></script>
 <link rel="stylesheet" href="assets/opm-survey-distribution-v1.css?v=2.3.0" data-opm-survey-dist="v1">
-<script src="assets/opm-survey-distribution-v1.js?v=2.2.0" defer data-opm-survey-dist="v1"></script>
+<script src="assets/opm-survey-distribution-v1.js?v=6.2.7" defer data-opm-survey-dist="v1"></script>
 
 <link rel="stylesheet" href="assets/opm-quesna-clinics-v9.css?v=9.1.0" data-opm-quesna-clinics="1">
 <script src="assets/opm-quesna-clinics-core-v1.js" defer data-opm-quesna-clinics="1"></script>
@@ -778,4 +778,4 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <link rel="stylesheet" href="assets/opm-publish-0257b410b933.css?v=20261128b">
 
 
-<script src="assets/opm-journey-v32.js?v=33.0.0"></script><script src="assets/opm-documents-v4.js?v=20261127" defer></script><script src="assets/opm-salawat-toast-v1.js?v=3.1.0" defer></script><link rel="stylesheet" href="assets/opm-executive-dashboard-v1.css?v=3.1.0"><script src="assets/opm-executive-dashboard-v1.js?v=3.1.0" defer></script><link rel="stylesheet" href="assets/opm-checkup-redesign-v6.css?v=6.2.0"></body></html>
+<script src="assets/opm-journey-v32.js?v=6.2.7"></script><script src="assets/opm-documents-v4.js?v=20261127" defer></script><script src="assets/opm-salawat-toast-v1.js?v=3.1.0" defer></script><link rel="stylesheet" href="assets/opm-executive-dashboard-v1.css?v=3.1.0"><script src="assets/opm-executive-dashboard-v1.js?v=3.1.0" defer></script><link rel="stylesheet" href="assets/opm-checkup-redesign-v6.css?v=6.2.0"></body></html>
