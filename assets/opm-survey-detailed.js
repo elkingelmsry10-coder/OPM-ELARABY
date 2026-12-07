@@ -49,8 +49,27 @@ function addFact(site,fact) {
   } else if(fact.stage!=="other") site[fact.stage]++;
 }
 
-async function surveyIndex(schema,owner) {
-  if(indexedRows&&sameInputs(indexedRows.schema,schema))return indexedRows;
+let pendingIndex;
+function surveyIndex(schema,owner) {
+  if (indexedRows?.owner === owner && sameInputs(indexedRows.schema,schema)) return Promise.resolve(indexedRows);
+  if (pendingIndex?.owner === owner && sameInputs(pendingIndex.schema,schema)) return pendingIndex.job;
+  const entry={owner,schema};
+  pendingIndex=entry;
+  entry.job=buildSurveyIndex(schema,owner).finally(()=>{ if (entry===pendingIndex) pendingIndex=null; });
+  return entry.job;
+}
+function backgroundSurveyAllowed() {
+  return !document.hidden && document.body.dataset.activeTab==="overview" && document.body.dataset.checkupsOpen!=="1" &&
+    document.body.dataset.activeInitiative!=="chronic" && !document.documentElement.classList.contains("el-auth-locked") &&
+    !navigator.connection?.saveData && !/^(?:slow-2g|2g)$/.test(navigator.connection?.effectiveType || "");
+}
+function warmIndex() {
+  const owner=window.__opmAuthSid?.();
+  if (!owner || !backgroundSurveyAllowed() || !l().length) return;
+  const work=()=>{ if(owner===window.__opmAuthSid?.() && backgroundSurveyAllowed()) void surveyIndex(dataInputs(),owner); };
+  if(window.requestIdleCallback) requestIdleCallback(work,{timeout:900}); else setTimeout(work,80);
+}
+async function buildSurveyIndex(schema,owner) {
   const facts=[];
   const groups=new Map;
   const statuses=new Map;
@@ -84,11 +103,11 @@ async function surveyIndex(schema,owner) {
     if(rowDate>latest)latest=rowDate;
     if((facts.length&127)===0&&performance.now()>=deadline) {
       await yieldSurvey();
-      if(!S() || owner!==window.__opmAuthSid?.() || !sameInputs(schema,dataInputs()))return null;
+      if((!S() && !backgroundSurveyAllowed()) || owner!==window.__opmAuthSid?.() || !sameInputs(schema,dataInputs()))return null;
       deadline=performance.now()+5;
     }
   }
-  indexedRows={schema,facts,groups,statuses,latest,levels,openRows};
+  indexedRows={schema,owner,facts,groups,statuses,latest,levels,openRows};
   document.dispatchEvent(new Event("opmSurveyIndexUpdated"));
   return indexedRows;
 }
@@ -143,13 +162,40 @@ function surveyModel(index) {
   return {index,status,chosen,sites,sum,date,year,idx,months,daily,current:months[idx]?.count||0,undated};
 }
 
-function g(){const t=document.body?.dataset.activeRegion||window.__dashboardRegion||"all";let e="all"===t?"جميع مواقع العمل":"بنها_قليوب"===t?{banha:"بنها",qalyoub:"قليوب"}[window.__banhaQalyoubSubFilter]||"بنها وقليوب":String(t).replace(/_/g," ");return 1===a.sites.size?[...a.sites][0]:(a.sites.size>1&&(e+=" · "+n(a.sites.size)+" مواقع محددة"),e)}function f(t,e){const o=a.sites.has(t.name),i=t.ratio.toFixed(1),r=s(t.name);return`<button type="button" data-site="${r}" class="svt-branch ${l=t.ratio,l>=90?"good":l>=70?"mid":"needs"} ${o?"selected":""}" aria-pressed="${o}" title="${r}: ${i}% · ${n(t.done)} من ${n(t.total)} · اضغط للإضافة أو الإزالة">\n      <span class="svt-branch-name">${r}</span>\n      <span class="svt-branch-count" dir="ltr">${n(t.done)} / ${n(t.total)}</span>\n      <span class="svt-branch-meter" aria-hidden="true"><i style="width:${Math.min(100,t.ratio)}%"></i></span>\n      <strong dir="ltr">${i}%</strong></button>`;var l}function y(){r&&cancelAnimationFrame(r),r=requestAnimationFrame((()=>{r=0,function(){const t=e("svtTree"),n=e("svtConnectors"),o=e("svtHub");if(!t||!n||!o)return;const i=t.getBoundingClientRect(),r=o.getBoundingClientRect();if(i.width<540||!r.width||!t.isConnected)return void updateSurveyHTML("svtConnectors","");const l=i.width,d=i.height,c=r.left-i.left+r.width/2,p=r.top-i.top+r.height/2;n.setAttribute("viewBox",`0 0 ${l} ${d}`);const v=[...t.querySelectorAll(".svt-side .svt-branch")];let u="";const h=t=>Number(t.toFixed(2));v.forEach(((t,e)=>{const n=t.getBoundingClientRect(),o=n.left-i.left+n.width/2<c?-1:1,l=o<0?n.right-i.left:n.left-i.left,d=n.top-i.top+n.height/2,v=r.width/2-3,b=Math.max(.79*-v,Math.min(.79*v,.38*(d-p))),m=p+b,g=c+o*Math.sqrt(Math.max(0,v*v-b*b)),f=Math.max(10,Math.abs(l-g)),y=g+o*f*.42,S=l-o*f*.38,w=`M ${h(g)} ${h(m)} C ${h(y)} ${h(m)} ${h(S)} ${h(d)} ${h(l)} ${h(d)}`,P=a.sites.has(t.dataset.site),$=t.classList.contains("needs");u+=`<path class="svt-wire svt-wire-curved${P?" selected":""}${$?" needs":""}" data-line-site="${s(t.dataset.site)}" d="${w}"/>`,P&&(u+=`<path class="svt-wire-energy" data-line-site="${s(t.dataset.site)}" d="${w}"/>`),u+=`<circle class="svt-wire-node${P?" selected":""}" cx="${h(l)}" cy="${h(d)}" r="2.5"/>`})),updateSurveyHTML("svtConnectors",u)}()}))}function S(){const t=document.body?.dataset;return"survey"===t?.activeTab&&"chronic"!==t.activeInitiative&&"1"!==t.checkupsOpen&&!document.hidden&&!document.documentElement.classList.contains("el-auth-locked")}let w=null,visibleTerm;
+function g(){const t=document.body?.dataset.activeRegion||window.__dashboardRegion||"all";let e="all"===t?"جميع مواقع العمل":"بنها_قليوب"===t?{banha:"بنها",qalyoub:"قليوب"}[window.__banhaQalyoubSubFilter]||"بنها وقليوب":String(t).replace(/_/g," ");return 1===a.sites.size?[...a.sites][0]:(a.sites.size>1&&(e+=" · "+n(a.sites.size)+" مواقع محددة"),e)}function f(t,e){const o=a.sites.has(t.name),i=t.ratio.toFixed(1),r=s(t.name);return`<button type="button" data-site="${r}" class="svt-branch ${l=t.ratio,l>=90?"good":l>=70?"mid":"needs"} ${o?"selected":""}" aria-pressed="${o}" title="${r}: ${i}% · ${n(t.done)} من ${n(t.total)} · اضغط للإضافة أو الإزالة">\n      <span class="svt-branch-name">${r}</span>\n      <span class="svt-branch-count" dir="ltr">${n(t.done)} / ${n(t.total)}</span>\n      <span class="svt-branch-meter" aria-hidden="true"><i style="width:${Math.min(100,t.ratio)}%"></i></span>\n      <strong dir="ltr">${i}%</strong></button>`;var l}function y(){if(r || !S())return;r=requestAnimationFrame((()=>{r=0;if(!S())return;void function(){const t=e("svtTree"),n=e("svtConnectors"),o=e("svtHub");if(!t||!n||!o)return;const i=t.getBoundingClientRect(),r=o.getBoundingClientRect();if(i.width<540||!r.width||!t.isConnected)return void updateSurveyHTML("svtConnectors","");const l=i.width,d=i.height,c=r.left-i.left+r.width/2,p=r.top-i.top+r.height/2;n.setAttribute("viewBox",`0 0 ${l} ${d}`);const v=[...t.querySelectorAll(".svt-side .svt-branch")];let u="";const h=t=>Number(t.toFixed(2));v.forEach(((t,e)=>{const n=t.getBoundingClientRect(),o=n.left-i.left+n.width/2<c?-1:1,l=o<0?n.right-i.left:n.left-i.left,d=n.top-i.top+n.height/2,v=r.width/2-3,b=Math.max(.79*-v,Math.min(.79*v,.38*(d-p))),m=p+b,g=c+o*Math.sqrt(Math.max(0,v*v-b*b)),f=Math.max(10,Math.abs(l-g)),y=g+o*f*.42,S=l-o*f*.38,w=`M ${h(g)} ${h(m)} C ${h(y)} ${h(m)} ${h(S)} ${h(d)} ${h(l)} ${h(d)}`,P=a.sites.has(t.dataset.site),$=t.classList.contains("needs");u+=`<path class="svt-wire svt-wire-curved${P?" selected":""}${$?" needs":""}" data-line-site="${s(t.dataset.site)}" d="${w}"/>`,P&&(u+=`<path class="svt-wire-energy" data-line-site="${s(t.dataset.site)}" d="${w}"/>`),u+=`<circle class="svt-wire-node${P?" selected":""}" cx="${h(l)}" cy="${h(d)}" r="2.5"/>`})),updateSurveyHTML("svtConnectors",u)}()}))}function S(){const t=document.body?.dataset;return"survey"===t?.activeTab&&"chronic"!==t.activeInitiative&&"1"!==t.checkupsOpen&&!document.hidden&&!document.documentElement.classList.contains("el-auth-locked")}let w=null,visibleTerm;
 function updateSurveyHTML(id,html) {
   const node=e(id);
   if(node._opmMarkup===html)return false;
   node._opmMarkup=html;
   node.innerHTML=html;
   return true;
+}
+function paintSurveyMonths(model) {
+  const host=e("svtMonthBars");
+  if (!host.childElementCount) {
+    host.innerHTML=model.months.map(month =>
+      `<button type="button" class="svt-month" data-month="${month.index}"><span class="svt-month-number"></span><span class="svt-month-column-track"><span class="svt-month-column"></span></span><span class="svt-month-label">${s(month.name)}</span></button>`
+    ).join("");
+  }
+  const max=Math.max(1,...model.months.map(month=>month.count));
+  const today=h().slice(0,7);
+  for (const month of model.months) {
+    const button=host.children[month.index];
+    const active=month.index===model.idx;
+    const period=model.year+"-"+String(month.index+1).padStart(2,"0");
+    const label=month.name+" "+model.year+" · "+n(month.count)+" استبيان";
+    const height=(month.count?Math.max(3,Math.round(month.count/max*100)):0)+"%";
+    const bar=button.querySelector(".svt-month-column");
+    if (bar.style.height!==height) bar.style.height=height;
+    if (button.title!==label) {
+      button.title=label;
+      button.setAttribute("aria-label",label);
+      button.firstElementChild.textContent=month.count?n(month.count):"—";
+    }
+    button.classList.toggle("future",period>today);
+    button.classList.toggle("active",active);
+    if (button.getAttribute("aria-pressed")!==String(active)) button.setAttribute("aria-pressed",String(active));
+  }
 }
 async function P() {
   a.scheduled=false;
@@ -168,7 +214,7 @@ async function P() {
     a.model=surveyModel(index);
     w=paintInputs();
   }
-  visibleTerm=a.term;const d=a.model,c=d.sum.total?d.sum.ratio.toFixed(1)+"%":"—",p=0===l().length;e("svtScope").textContent=g(),e("svtScope").title=g(),e("svtCoverPct").textContent=c,e("svtDone").textContent=d.sum.total?n(d.sum.done):"—",e("svtTarget").textContent=d.sum.total?n(d.sum.total):"—",e("svtPending").textContent=d.sum.total?n(d.sum.pending):"—",e("svtCoverFill").style.width=Math.max(0,Math.min(100,d.sum.ratio))+"%",e("svtMonthCount").textContent=n(d.current),e("svtDayCount").textContent=n(d.daily),e("svtMonthDate").textContent=o[d.idx]+" "+d.year,e("svtDayDate").textContent=Number(d.date.slice(8))+" "+o[d.idx],e("svtYear").textContent="يناير – ديسمبر "+d.year;const v=Math.max(0,...d.months.map((t=>t.count)));e("svtMaxValue").textContent=n(v),e("svtHalfValue").textContent=n(Math.round(v/2)),updateSurveyHTML("svtMonthBars",function(t){const e=Math.max(1,...t.months.map((t=>t.count))),today=h(),o=today.slice(0,4),a=today.slice(0,7);return t.months.map((i=>{const r=i.count>0?Math.max(3,Math.round(i.count/e*100)):0,l=i.index===t.idx,d=`${t.year}-${String(i.index+1).padStart(2,"0")}`;return`<button type="button" class="svt-month ${l?"active":""} ${t.year===o&&d>a||t.year>o?"future":""}" data-month="${i.index}"\n        title="${s(i.name)} ${s(t.year)}: ${n(i.count)} استبيان" aria-pressed="${l}"\n        aria-label="${s(i.name)} ${s(t.year)}، ${n(i.count)} استبيان؛ اضغط لتحديد الشهر">\n        <span class="svt-month-number">${i.count?n(i.count):"—"}</span>\n        <span class="svt-month-column-track"><span class="svt-month-column" style="height:${r}%"></span></span>\n        <span class="svt-month-label">${s(i.name)}</span></button>`})).join("")}(d)),e("svtActiveMonthLabel").textContent=o[d.idx]+" "+d.year,e("svtActiveMonthCount").textContent=n(d.current),e("svtChartMessage").textContent=d.undated?"الأعمدة تحسب الاستبيانات المؤرخة فقط؛ توجد استبيانات بلا تاريخ صالح. اضغط على شهر لعرض تفاصيله.":"اضغط على الشهر لتحديده، ثم اختر عرض الأسماء إن أردت.";const term=a.term.toLowerCase(),u=d.sites.filter(site=>site.name.toLowerCase().includes(term));e("svtSitesCount").textContent=u.length===d.sites.length?n(d.sites.length):`${n(u.length)} / ${n(d.sites.length)}`,e("svtHubCount").textContent=n(u.length);const P=u.reduce(((t,e)=>t+e.total),0),$=u.reduce(((t,e)=>t+e.done),0);e("svtHubPct").textContent=P?($/P*100).toFixed(1)+"%":"—";const C=Math.ceil(u.length/2),x=e("svtTree");x.classList.toggle("svt-tree--single",1===u.length),x.classList.toggle("svt-tree--few",u.length>=2&&u.length<=4),x.classList.toggle("svt-tree--empty",0===u.length),x.dataset.visibleSites=String(u.length);const leftChanged=updateSurveyHTML("svtLeft",u.slice(0,C).map(f).join("")),rightChanged=updateSurveyHTML("svtRight",u.slice(C).map(f).join(""));e("svtTreeEmpty").hidden=0!==u.length,e("svtClearSite").hidden=!a.sites.size,e("svtSelectCount").textContent=a.sites.size?`${n(a.sites.size)} من ${n(d.sites.length)} موقع محدد`:"اضغط لتحديد موقع أو عدة مواقع";const L=d.sum;e("svtCompletedSum").textContent=n(L.done),e("svtCompletedPct").textContent=L.total?L.ratio.toFixed(1)+"%":"—",e("svtCompletedFill").style.width=Math.max(0,Math.min(100,L.ratio))+"%",e("svtPendingSum").textContent=n(L.pending);const _={surveyOpen:L.open,deferred:L.deferred,deferredLabs:L.labs};for(const[t,s]of Object.entries(_)){const o=e("svtPending_"+t);if(o){o.querySelector("b").textContent=n(s),o.querySelector("i").style.width=(L.pending?s/L.pending*100:0)+"%"}const tp=e("svtTop_"+t);if(tp)tp.querySelector("b").textContent=n(s)}e("svtRoot").dataset.loading=String(p),a.peopleVisible&&M(),a.firstPaint&&(a.firstPaint=!1,e("svtRoot").classList.add("svt-ready"),document.dispatchEvent(new Event("opmSurveyFirstPaint"))),(leftChanged||rightChanged)&&y()}function $(){a.ready&&!a.scheduled&&S()&&(a.scheduled=!0,requestAnimationFrame(P))}function C(t){t?a.sites.has(t)?a.sites.delete(t):a.sites.add(t):a.sites.clear(),a.peoplePage=1,$()}let peopleBase;
+  visibleTerm=a.term;const d=a.model,c=d.sum.total?d.sum.ratio.toFixed(1)+"%":"—",p=0===l().length;e("svtScope").textContent=g(),e("svtScope").title=g(),e("svtCoverPct").textContent=c,e("svtDone").textContent=d.sum.total?n(d.sum.done):"—",e("svtTarget").textContent=d.sum.total?n(d.sum.total):"—",e("svtPending").textContent=d.sum.total?n(d.sum.pending):"—",e("svtCoverFill").style.width=Math.max(0,Math.min(100,d.sum.ratio))+"%",e("svtMonthCount").textContent=n(d.current),e("svtDayCount").textContent=n(d.daily),e("svtMonthDate").textContent=o[d.idx]+" "+d.year,e("svtDayDate").textContent=Number(d.date.slice(8))+" "+o[d.idx],e("svtYear").textContent="يناير – ديسمبر "+d.year;const v=Math.max(0,...d.months.map((t=>t.count)));e("svtMaxValue").textContent=n(v),e("svtHalfValue").textContent=n(Math.round(v/2)),paintSurveyMonths(d),e("svtActiveMonthLabel").textContent=o[d.idx]+" "+d.year,e("svtActiveMonthCount").textContent=n(d.current),e("svtChartMessage").textContent=d.undated?"الأعمدة تحسب الاستبيانات المؤرخة فقط؛ توجد استبيانات بلا تاريخ صالح. اضغط على شهر لعرض تفاصيله.":"اضغط على الشهر لتحديده، ثم اختر عرض الأسماء إن أردت.";const term=a.term.toLowerCase(),u=d.sites.filter(site=>site.name.toLowerCase().includes(term));e("svtSitesCount").textContent=u.length===d.sites.length?n(d.sites.length):`${n(u.length)} / ${n(d.sites.length)}`,e("svtHubCount").textContent=n(u.length);const visibleTotal=u.reduce((sum,site)=>sum+site.total,0),visibleDone=u.reduce((sum,site)=>sum+site.done,0);e("svtHubPct").textContent=visibleTotal?(visibleDone/visibleTotal*100).toFixed(1)+"%":"—";const C=Math.ceil(u.length/2),x=e("svtTree");x.classList.toggle("svt-tree--single",1===u.length),x.classList.toggle("svt-tree--few",u.length>=2&&u.length<=4),x.classList.toggle("svt-tree--empty",0===u.length),x.dataset.visibleSites=String(u.length);const leftChanged=updateSurveyHTML("svtLeft",u.slice(0,C).map(f).join("")),rightChanged=updateSurveyHTML("svtRight",u.slice(C).map(f).join(""));e("svtTreeEmpty").hidden=0!==u.length,e("svtClearSite").hidden=!a.sites.size,e("svtSelectCount").textContent=a.sites.size?`${n(a.sites.size)} من ${n(d.sites.length)} موقع محدد`:"اضغط لتحديد موقع أو عدة مواقع";const L=d.sum;e("svtCompletedSum").textContent=n(L.done),e("svtCompletedPct").textContent=L.total?L.ratio.toFixed(1)+"%":"—",e("svtCompletedFill").style.width=Math.max(0,Math.min(100,L.ratio))+"%",e("svtPendingSum").textContent=n(L.pending);const _={surveyOpen:L.open,deferred:L.deferred,deferredLabs:L.labs};for(const[t,s]of Object.entries(_)){const o=e("svtPending_"+t);if(o){o.querySelector("b").textContent=n(s),o.querySelector("i").style.width=(L.pending?s/L.pending*100:0)+"%"}const tp=e("svtTop_"+t);if(tp)tp.querySelector("b").textContent=n(s)}e("svtRoot").dataset.loading=String(p),a.peopleVisible&&M(),a.firstPaint&&(a.firstPaint=!1,e("svtRoot").classList.add("svt-ready"),document.dispatchEvent(new Event("opmSurveyFirstPaint"))),(leftChanged||rightChanged)&&y()}function $(){a.ready&&!a.scheduled&&S()&&(a.scheduled=!0,requestAnimationFrame(P))}function C(t){t?a.sites.has(t)?a.sites.delete(t):a.sites.add(t):a.sites.clear(),a.peoplePage=1,$()}let peopleBase;
 let peopleTurn=0;
 let peoplePaint;
 const productionModes=["total","month","day"];
@@ -323,8 +369,10 @@ function L(t){a.peopleMode=t,a.peoplePage=1,a.peopleSearch="",a.peopleVisible=!0
   clearTimeout(searchTimer);
   searchTimer=setTimeout(()=>{if(field.isConnected)M();},120);
 }),r.addEventListener("pointerover",(t=>{const e=t.target.closest("[data-site]");e&&r.contains(e)&&r.querySelectorAll(".svt-wire").forEach((t=>t.classList.toggle("hovered",t.dataset.lineSite===e.dataset.site)))})),r.addEventListener("pointerout",(t=>{const e=t.target.closest("[data-site]");e&&!e.contains(t.relatedTarget)&&r.querySelectorAll(".svt-wire.hovered").forEach((t=>t.classList.remove("hovered")))})),e("svtSearch").addEventListener("input",(t=>{a.term=t.target.value.trim(),$()})),e("svtSort").addEventListener("change",(t=>{a.sort=t.target.value,$()})),e("surveyProdDate")?.addEventListener("change",$),e("surveyProdEmpStatus")?.addEventListener("change",$),e("surveyProdToday")?.addEventListener("click",(()=>requestAnimationFrame($)));for(const name of["dataUpdated","rocketDataReady","lookupUpdated","dashboardRegionChanged","referenceWorkforceUpdated","oncologyReferenceUpdated","dashboardTabChanged","visibilitychange"])document.addEventListener(name,$);
+document.addEventListener("dataUpdated",warmIndex);
+warmIndex();
 document.addEventListener("elAuthStateChanged",event=>{
-  if (!event.detail?.locked){$();return;}
+  if (!event.detail?.locked){$();warmIndex();return;}
   clearTimeout(searchTimer);
   indexedRows=peopleBase=peopleRows=peoplePaint=a.model=w=filterIndex=null;
   a.firstPaint=true;

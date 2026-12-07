@@ -1,5 +1,5 @@
 // Public application shell only. API replies, sheet data and session state never enter this cache.
-const OPM_SHELL_REVISION = "0e4a23a5dcd5ee76";
+const OPM_SHELL_REVISION = "fcbb54e000d16b80";
 const OPM_STARTUP_ASSETS = [
   "assets/cairo-arabic.woff2?v=748022f50c42",
   "assets/cairo-latin-ext.woff2?v=da6ada83c3a8",
@@ -16,42 +16,40 @@ const OPM_STARTUP_ASSETS = [
   "assets/opm-journey-v32.js?v=2b556b4962fa",
   "assets/opm-js-bundle-02-v71.js?v=d738a5471302",
   "assets/opm-js-bundle-05-v71.js?v=b5afb3c9f844",
-  "assets/opm-lab-reader.js?v=2fb7538629d0",
-  "assets/opm-lab-sheets.js?v=90c4ba890e99",
-  "assets/opm-portal.css?v=7505390ad030",
+  "assets/opm-lab-sheets.js?v=32dbc60788d2",
+  "assets/opm-portal.css?v=cf14c6bbf2af",
   "assets/opm-quesna-clinics.js?v=c6e7384b5368",
   "assets/opm-quran.js?v=c0d43f89ab1d",
-  "assets/opm-survey-detailed.js?v=f1492f653a48",
-  "assets/opm-team-attendance.js?v=d29d1c8a221b",
-  "assets/opm-team-data.js?v=574c3856926f",
-  "assets/opm-team-work.css?v=3657fe36def5",
-  "assets/opm-team-work.js?v=8260097528de",
-  "assets/sheetjs-reader.js?v=c9506197caf8",
-  "assets/opm-lab-engine.js?v=6c85ba6bd956",
   "assets/opm-startup-01.js?v=08f6413c0354",
   "assets/opm-startup-02.js?v=a0217d6a9c04",
   "assets/opm-startup-03.js?v=f5c99e19f903",
   "assets/opm-startup-04.js?v=d5a6aa0c5cf5",
-  "assets/opm-startup-05.js?v=788c99904d82",
-  "assets/opm-startup-06.js?v=8311c3ffe478"
+  "assets/opm-startup-05.js?v=b42001e96b9f",
+  "assets/opm-startup-06.js?v=b6430fe3f926",
+  "assets/opm-survey-detailed.js?v=56cad05332e0",
+  "assets/opm-team-attendance.js?v=d29d1c8a221b",
+  "assets/opm-team-data.js?v=574c3856926f",
+  "assets/opm-team-work.css?v=3657fe36def5",
+  "assets/opm-team-work.js?v=8260097528de",
+  "assets/sheetjs-reader.js?v=3d028df93ea5"
 ];
 const OPM_CORE_ASSETS = [
-  "assets/opm-portal.css?v=7505390ad030",
+  "assets/opm-portal.css?v=cf14c6bbf2af",
   "assets/opm-startup-01.js?v=08f6413c0354",
   "assets/opm-js-bundle-02-v71.js?v=d738a5471302",
   "assets/opm-startup-02.js?v=a0217d6a9c04",
   "assets/opm-js-bundle-05-v71.js?v=b5afb3c9f844",
   "assets/opm-startup-03.js?v=f5c99e19f903",
   "assets/opm-startup-04.js?v=d5a6aa0c5cf5",
-  "assets/opm-startup-05.js?v=788c99904d82",
-  "assets/opm-startup-06.js?v=8311c3ffe478"
+  "assets/opm-startup-05.js?v=b42001e96b9f",
+  "assets/opm-startup-06.js?v=b6430fe3f926"
 ];
 const root = new URL("./", self.registration.scope);
 const home = new URL("index.html", root).href;
 const prefix = "opm-static:" + root.pathname + ":";
 const cacheName = prefix + OPM_SHELL_REVISION;
 const assets = new Set(OPM_STARTUP_ASSETS.map(path=>new URL(path,root).href));
-const assetPaths = new Set([...assets].map(url=>new URL(url).pathname));
+const assetDirectory = new URL("assets/", root).pathname;
 let previousCache;
 async function olderCache() {
   if (!previousCache) {
@@ -72,11 +70,13 @@ function isStaticResponse(url, response) {
 async function fetchStatic(path, cacheMode, consume) {
   const url = new URL(path, root);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  let timeout = setTimeout(() => controller.abort(), 20000);
   try {
     const response=await fetch(url.href, {
       credentials:"omit", redirect:"error", cache: cacheMode, signal: controller.signal
     });
+    clearTimeout(timeout);
+    timeout = setTimeout(() => controller.abort(), 120000);
     return await consume(response, url);
   } finally {
     clearTimeout(timeout);
@@ -152,21 +152,30 @@ self.addEventListener("fetch",event=>{
   const url=new URL(event.request.url);
   if(url.origin!==root.origin || url.searchParams.has("token"))return;
   const navigation=event.request.mode==="navigate"&&(url.pathname===root.pathname||url.pathname===new URL(home).pathname)&&!url.search;
-  const oldAsset=assetPaths.has(url.pathname)&&/^\?v=[a-f0-9]{12}$/.test(url.search)&&!assets.has(url.href);
+  const oldAsset=url.pathname.startsWith(assetDirectory)&&/^[\w.-]+\.(?:js|css|woff2|avif|webp)$/.test(url.pathname.slice(assetDirectory.length))&&/^\?v=[a-f0-9]{12}$/.test(url.search)&&!assets.has(url.href);
   if(!navigation&&!assets.has(url.href)&&!oldAsset)return;
   event.respondWith((async()=>{
     const cache=await caches.open(cacheName).catch(()=>null);
     if (!cache) return fetch(event.request);
     if (navigation) return loadPage(cache,event.request);
-    if (oldAsset) {
-      const old=await olderCache();
-      const saved=await old?.match(url.href).catch(()=>null);
-      return saved&&isStaticResponse(url,saved)?saved:fetch(event.request);
+    if (!oldAsset) {
+      const hit=await cache.match(url.href).catch(()=>null);
+      if (hit && isStaticResponse(url,hit)) return hit;
     }
-    const hit=await cache.match(url.href).catch(()=>null);
-    if(hit && isStaticResponse(url, hit))return hit;
-    const res=await fetch(event.request,{cache:"default"});
-    if(isStaticResponse(url, res))await cache.put(url.href,res.clone()).catch(()=>{});
-    return res;
+    // An unchanged dependency can be reused after an upgrade, even offline.
+    // Open tabs on an earlier release can also finish using their pinned assets.
+    const old=await olderCache();
+    const saved=await old?.match(url.href).catch(()=>null);
+    if (await matchesRevision(url,saved)) {
+      if (!oldAsset) await cache.put(url.href,saved.clone()).catch(()=>{});
+      return saved;
+    }
+    const verified=async cacheMode=>fetchStatic(url.href,cacheMode,async response=>{
+      return await matchesRevision(url,response)?response:null;
+    }).catch(()=>null);
+    const response=await verified("default") || await verified("reload");
+    if (!response) return new Response("Portal asset temporarily unavailable", {status:503});
+    if (!oldAsset) await cache.put(url.href,response.clone()).catch(()=>{});
+    return response;
   })());
 });
