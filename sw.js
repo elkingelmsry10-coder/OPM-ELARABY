@@ -1,5 +1,5 @@
 // Public application shell only. API replies, sheet data and session state never enter this cache.
-const OPM_SHELL_REVISION = "fcbb54e000d16b80";
+const OPM_SHELL_REVISION = "c50dfbdce4fb5267";
 const OPM_STARTUP_ASSETS = [
   "assets/cairo-arabic.woff2?v=748022f50c42",
   "assets/cairo-latin-ext.woff2?v=da6ada83c3a8",
@@ -22,9 +22,9 @@ const OPM_STARTUP_ASSETS = [
   "assets/opm-quran.js?v=c0d43f89ab1d",
   "assets/opm-startup-01.js?v=08f6413c0354",
   "assets/opm-startup-02.js?v=a0217d6a9c04",
-  "assets/opm-startup-03.js?v=f5c99e19f903",
+  "assets/opm-startup-03.js?v=4f57ec54ca67",
   "assets/opm-startup-04.js?v=d5a6aa0c5cf5",
-  "assets/opm-startup-05.js?v=b42001e96b9f",
+  "assets/opm-startup-05.js?v=d124a582a092",
   "assets/opm-startup-06.js?v=b6430fe3f926",
   "assets/opm-survey-detailed.js?v=56cad05332e0",
   "assets/opm-team-attendance.js?v=d29d1c8a221b",
@@ -39,9 +39,9 @@ const OPM_CORE_ASSETS = [
   "assets/opm-js-bundle-02-v71.js?v=d738a5471302",
   "assets/opm-startup-02.js?v=a0217d6a9c04",
   "assets/opm-js-bundle-05-v71.js?v=b5afb3c9f844",
-  "assets/opm-startup-03.js?v=f5c99e19f903",
+  "assets/opm-startup-03.js?v=4f57ec54ca67",
   "assets/opm-startup-04.js?v=d5a6aa0c5cf5",
-  "assets/opm-startup-05.js?v=b42001e96b9f",
+  "assets/opm-startup-05.js?v=d124a582a092",
   "assets/opm-startup-06.js?v=b6430fe3f926"
 ];
 const root = new URL("./", self.registration.scope);
