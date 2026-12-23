@@ -886,15 +886,46 @@ function readFileBytes(file) {
 
 function createLabEngine() {
   const workbooks = new Map();
-  let closed = false;
+  let closed = false, dataset, search;
+  // Only the worker owns the workbook and result arrays. Never clone them to the page.
+  function release() { dataset = search = null; }
+  function mergedRow(row,i,lab) {
+    return {...row,"م":i+1,"اسم المعمل":lab==="borg"?"معمل البرج":lab==="mokhtabar"?"معمل المختبر":row["اسم المعمل"]};
+  }
+  function preview({view,query,forceLab,page}) {
+    if (!dataset) throw Error("missing");
+    const rows = {orig:dataset.origAll,merged:dataset.labMerged,borg:dataset.labBorg,mokh:dataset.labMokh}[view];
+    const columns = view==="orig"?originalColumns:printColumns;
+    const rowAt = index=>view==="merged"?mergedRow(rows[index],index,forceLab):rows[index];
+    const key = JSON.stringify([view,forceLab,query]);
+    if (search?.key!==key) {
+      const indices=[];
+      if(query) for(let i=0;i<rows.length;i++){
+        const row=rowAt(i);
+        if(columns.some(c=>normalizeText(row[c]??"").includes(query)))indices.push(i);
+      }
+      search={key,indices};
+    }
+    const count=query?search.indices.length:rows.length;
+    page=Math.max(0,Math.min(page,Math.ceil(count/30)-1));
+    const data=[];
+    for(let i=30*page;i<Math.min(30*page+30,count);i++)data.push(rowAt(query?search.indices[i]:i));
+    return {rows:data,page,count};
+  }
   function checkOpen() { if (closed) throw Error("cancelled"); }
   return {
     async execute(operation, payload) {
       checkOpen();
       if (!inWorker) { await yieldToPage(); checkOpen(); }
       if (operation === "ready") return true;
-      if (operation === "remove") return workbooks.delete(payload.fileId);
+      if (operation === "remove") {release();return workbooks.delete(payload.fileId);}
+      if (operation === "preview") return preview(payload);
+      if (operation === "alerts") {
+        if (!dataset) throw Error("missing");
+        return dataset.alerts.slice(payload.start,payload.start+24);
+      }
       if (operation === "import") {
+        release();
         await requireLibrary("reader");
         const bytes = payload.buffer || await readFileBytes(payload.file);
         checkOpen();
@@ -906,16 +937,31 @@ function createLabEngine() {
       if (operation === "process") {
         const files = payload.files.map(file => ({...file, sheets:file.sheets || workbooks.get(file.id)}));
         if (files.some(file => !file.sheets)) throw Error("missing");
-        return processSheets({...payload, files}, checkOpen);
+        release();
+        const info=await processSheets({...payload, files},checkOpen);
+        if(!payload.paged)return info;
+        const labMerged=info.labBorg.concat(info.labMokh);
+        dataset={...info,labMerged};
+        const {headers,diagnostics}=info;
+        let fit=0,psa=0;
+        for(const row of labMerged){if(row.__fit)fit++; if(row.__psa)psa++;}
+        const counts={};
+        for(const k of ["origAll","labBorg","labMokh","alerts","labMerged"])counts[k]={length:dataset[k].length};
+        return {...counts,headers,diagnostics,fit,psa};
       }
       if (operation === "export") {
+        if(payload.paged) {
+          if(!dataset)throw Error("missing");
+          const labMerged=payload.kind==="both"?dataset.labMerged.map((r,i)=>mergedRow(r,i,payload.forceLab)):[];
+          payload={...dataset,...payload,labMerged};
+        }
         const bytes = await exportSheets(payload, checkOpen);
         checkOpen();
         return bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
       }
       throw Error("operation");
     },
-    dispose() { closed = true; workbooks.clear(); }
+    dispose() { closed = true; release(); workbooks.clear(); }
   };
 }
 
@@ -957,7 +1003,6 @@ if (inWorker) {
     };
   let engine;
   let generation = 0;
-  let usePage = false;
   let queuedJob = Promise.resolve();
   let queuedImport = Promise.resolve();
   let importCompleted = 0;
@@ -969,7 +1014,8 @@ if (inWorker) {
     reader: "تعذّر تحميل مكتبة قراءة Excel من الموقع. تحقق من الاتصال وملفات النشر",
     writer: "تعذّر تحميل مكتبة تصدير Excel من الموقع",
     timeout: "العملية استغرقت وقتًا أطول من المتوقع",
-    worker: "تعذّر تشغيل المعالجة"
+    missing:"انتهت جلسة المعالجة. أعد تجهيز الشيتات.",
+    worker: "تعذّرت المعالجة في الخلفية. أعد المحاولة من متصفح حديث."
   };
 
   function workerEngine() {
@@ -996,7 +1042,11 @@ if (inWorker) {
         if (broken) return Promise.reject(Error("worker"));
         return new Promise((resolve, reject) => {
           const id = ++sequence;
-          const timer = setTimeout(() => settle(operation === "ready" ? "worker" : "timeout"), operation === "ready" ? 5000 : 120000);
+          const timer = setTimeout(() => {
+            broken=true;
+            worker.terminate();
+            settle(operation==="ready"?"worker":"timeout");
+          },operation==="ready"?10000:operation==="export"?300000:120000);
           pending = {id, timer, resolve, reject};
           try { worker.postMessage({id, operation, payload}); }
           catch { settle("worker"); }
@@ -1016,21 +1066,22 @@ if (inWorker) {
     try {
       if (!engine) {
         generation++;
-        engine = usePage ? createLabEngine() : workerEngine();
+        try {engine=workerEngine();}catch {throw Error("worker");}
         await engine.execute("ready");
         assertCurrent(owner, selection);
       }
       return await task(engine);
     } catch (error) {
       assertCurrent(owner, selection);
-      if (usePage || !["worker", "reader", "writer", "timeout", "SecurityError", "ReferenceError", "TypeError", "NetworkError", "NotSupportedError"].some(reason => reason === error.message || reason === error.name)) throw error;
-      stopEngine();
-      usePage = true;
-      generation++;
-      engine = createLabEngine();
-      await yieldToPage();
-      assertCurrent(owner, selection);
-      return task(engine);
+      if(["worker","timeout","missing"].includes(error.message)) {
+        stopEngine();
+        if(state.processed){
+          invalidateResults();
+          updateUploadState();
+          showStatus(importMessages[error.message],true,true);
+        }
+      }
+      throw error;
     }
   }
 
@@ -1083,22 +1134,53 @@ if (inWorker) {
   let searchTimer;
   const rowsPerPage = 30;
   const alertsPerPage = 24;
-  const rowSearchText = new WeakMap();
+  let alertTurn=0, filesFrame=0;
+  function drawFilesSoon(){
+    if(!filesFrame) filesFrame=requestAnimationFrame(()=>{filesFrame=0;paintFileLists();});
+  }
+  function cancelOperation(){
+    ++inputRevision;
+    stopEngine();
+    queuedImport=queuedJob=Promise.resolve();
+    state.activeUploads=0;
+    processing=exportPending=false;
+    invalidateResults();
+    paintFileLists();
+    updateUploadState();
+    updateExportState();
+    showStatus(state.files.length?"تم الإلغاء. الملفات المقروءة محفوظة، ويمكن تجهيزها من جديد.":"تم إلغاء العملية.");
+  }
   function updateUploadState() {
     const busy = state.activeUploads > 0;
+    const blocked=processing||exportPending, working=busy||blocked;
+    const wrap=byId("opmLabSheetsOverlay");
+    byId("opmLsTask").hidden=!working;
+    const progress=byId("opmLsProgress");
+    if(busy){progress.max=importTotal;progress.value=importCompleted;}else progress.removeAttribute("value");
+    byId("opmLsStage").textContent=busy?`قراءة الملفات · ${importCompleted} من ${importTotal}`:processing?"دمج السجلات ومراجعة التكرارات":exportPending?"إنشاء ملف Excel":"";
+    wrap.querySelectorAll("[data-ls-site],[data-ls-force],#opmLsDateInp,#opmLsApplyMapBtn,#opmLsBtnBorg,#opmLsBtnMokh,#opmLsInBorg,#opmLsInMokh").forEach(b=>b.disabled=blocked);
+    wrap.querySelectorAll(".opm-ls-drop").forEach(b=>b.inert=blocked);
+    wrap.querySelectorAll("[data-stage]").forEach(b=>{
+      const active=state.processed?3:state.files.length&&!busy?2:1;
+      b.classList.toggle("current",+b.dataset.stage===active);
+      b.classList.toggle("complete",+b.dataset.stage<active);
+    });
     const uploadStatus = byId("opmLsUploadStatus");
     uploadStatus.hidden = !busy;
     if (busy) uploadStatus.textContent = `جارٍ قراءة الملفات ${importCompleted} من ${importTotal}…`;
     const run = byId("opmLsRunBtn");
-    run.disabled = busy || processing || !state.files.length;
+    run.disabled = working || !state.files.length;
     run.textContent = processing ? "جارٍ تجهيز الشيتات…" : "تجهيز الشيتات";
     run.setAttribute("aria-busy", String(processing));
     byId("opmLsAdvBtn").disabled = !state.headers.length;
     byId("opmLsNextStep").textContent = busy ? "قراءة الملفات على جهازك" : processing ? "جارٍ الدمج ومراجعة المكررات" : state.processed ? (state.origAll.length ? "تم تجهيز المعاينة" : "راجع أعمدة الملفات") : state.files.length ? "راجع تاريخ الحضور ثم اضغط تجهيز الشيتات" : "اختر ملفات معمل واحد أو المعملين";
   }
   function invalidateResults() {
+    clearTimeout(searchTimer);
     ++resultRevision;
     ++searchTurn;
+    ++alertTurn;
+    for(const id of ["opmLsTBody","opmLsTHead","opmLsAlertList"]) byId(id).replaceChildren();
     processing = false;
     resultPage = alertPage = 0;
     state.processed = false;
@@ -1131,7 +1213,7 @@ if (inWorker) {
 
   function importFiles(files, lab) {
     const selected = Array.from(files || []);
-    if (!selected.length) return;
+    if (!selected.length || processing || exportPending) return;
     const owner = inputRevision;
     if (!state.activeUploads) {
       importTotal = importCompleted = 0;
@@ -1150,7 +1232,7 @@ if (inWorker) {
           await queueOperation(owner, () => withEngine(owner, undefined, runtime => loadWorkbook(runtime, entry, owner)));
           if (owner !== inputRevision) return;
           state.files.push(entry);
-          paintFileLists();
+          drawFilesSoon();
         } catch (error) {
           if (owner !== inputRevision) return;
           importErrors.push({name: file.name, message: importMessages[error.message] || importMessages.format});
@@ -1182,8 +1264,7 @@ if (inWorker) {
     if (!byId("opmLabSheetsOverlay")) return;
     ++inputRevision;
     stopEngine();
-    usePage = false;
-    queuedImport = Promise.resolve();
+    queuedImport = queuedJob = Promise.resolve();
     clearTimeout(searchTimer);
     processing = exportPending = false;
     importErrors.length = 0;
@@ -1228,7 +1309,7 @@ if (inWorker) {
     });
   }
   async function prepareSheets(advance = false) {
-    if (state.activeUploads || !state.files.length) return;
+    if (state.activeUploads || processing || exportPending || !state.files.length) return;
     const selected = ++resultRevision;
     ++searchTurn;
     processing = true;
@@ -1252,15 +1333,15 @@ if (inWorker) {
         }
         return runtime.execute("process", {
           files: files.map(({id, name, lab, sheets}) => ({id, name, lab, sheets})),
-          dateIso, site, colMap
+          paged:true, dateIso, site, colMap
         });
       }), selected);
       if (owner !== inputRevision || selected !== resultRevision) return;
       Object.assign(state, result);
       state.processed = true;
+      state.site=site;
       resultPage = alertPage = 0;
       byId("opmLsResSec").hidden = false;
-      prepareMergedView();
       if (!state.labMerged.length && state.origAll.length) chooseView("orig");
       paintDiagnostics();
       if (!byId("opmLsAdvBox").hidden) paintColumnMap();
@@ -1317,21 +1398,8 @@ if (inWorker) {
       </select>
     </label>`).join("");
   }
-  function prepareMergedView() {
-    const e = [...state.labBorg, ...state.labMokh];
-    state.labMerged = e.map((e, t) => ({
-      ...e,
-      "م": t + 1,
-      "اسم المعمل": "borg" === state.forceLab ? "معمل البرج" : "mokhtabar" === state.forceLab ? "معمل المختبر" : e["اسم المعمل"]
-    }));
-  }
   function $() {
-    let fit = 0,
-      psa = 0;
-    for (const row of state.labMerged) {
-      if (row["موقف استلام انبوبة الfit"] === "نعم") fit++;
-      if (row["موقف تحليل ال PSA"] === "تم سحب العينة") psa++;
-    }
+    const {fit,psa}=state;
     byId("opmLsKFit").textContent = fit;
     byId("opmLsKPsa").textContent = psa;
     byId("opmLsKTot").textContent = fit + psa;
@@ -1345,9 +1413,22 @@ if (inWorker) {
     updateExportState();
     void paintTable();
   }
-  function paintAlerts() {
-    const start = alertPage * alertsPerPage;
-    byId("opmLsAlertList").innerHTML = state.alerts.slice(start, start + alertsPerPage).map(alert => `
+  async function readPage(operation,payload,isCurrent){
+    const owner=inputRevision, revision=resultRevision;
+    try{
+      return await queueOperation(owner,()=>isCurrent()?withEngine(owner,revision,runtime=>runtime.execute(operation,payload)):null,revision);
+    }catch(error){
+      if(owner===inputRevision && isCurrent() && error.message!=="cancelled")showStatus(importMessages[error.message]||"تعذّر عرض المعاينة.",true);
+      return null;
+    }
+  }
+  async function paintAlerts() {
+    if(!state.processed||!state.alerts.length)return;
+    const turn=++alertTurn;
+    alertPage=Math.max(0,Math.min(alertPage,Math.ceil(state.alerts.length/alertsPerPage)-1));
+    const alerts=await readPage("alerts",{start:alertPage*alertsPerPage},()=>turn===alertTurn);
+    if(!alerts||turn!==alertTurn)return;
+    byId("opmLsAlertList").innerHTML = alerts.map(alert => `
     <div class="opm-ls-arow">
       <div><span class="opm-ls-atag">${escapeHtml(alert.lab)}</span> <b>${escapeHtml(alert.name)}</b> <small>(${escapeHtml(alert.sap)})</small></div>
       <span class="opm-ls-adet ${alert.type === "merge" ? "is-ok" : "is-warn"}">${escapeHtml(alert.detail)}</span>
@@ -1364,37 +1445,13 @@ if (inWorker) {
     if (!state.processed) return;
     const turn = ++searchTurn;
     const columns = state.view === "orig" ? originalColumns : printColumns;
-    const rows = {
-      orig: state.origAll,
-      borg: state.labBorg,
-      mokh: state.labMokh,
-      merged: state.labMerged
-    }[state.view];
-    const query = normalizeText(state.q);
-    let matched = rows;
-    if (query) {
-      matched = [];
-      let nextYield = performance.now() + 8;
-      for (const row of rows) {
-        let values = rowSearchText.get(row);
-        if (!values) {
-          values = columns.map(column => normalizeText(row[column] ?? ""));
-          rowSearchText.set(row, values);
-        }
-        if (values.some(value => value.includes(query))) matched.push(row);
-        if (performance.now() >= nextYield) {
-          await new Promise(resolve => setTimeout(resolve, 0));
-          if (turn !== searchTurn) return;
-          nextYield = performance.now() + 8;
-        }
-      }
-    }
-    resultPage = Math.min(resultPage, Math.max(0, Math.ceil(matched.length / rowsPerPage) - 1));
-    const offset = resultPage * rowsPerPage;
-    byId("opmLsTEmpty").hidden = Boolean(matched.length);
-    byId("opmLsTHead").innerHTML = matched.length ? `<tr>${columns.map(column => `<th scope="col">${escapeHtml(column)}</th>`).join("")}</tr>` : "";
-    byId("opmLsTBody").innerHTML = matched.slice(offset, offset + rowsPerPage).map(row => `<tr>${columns.map(column => `<td>${escapeHtml(row[column] ?? "")}</td>`).join("")}</tr>`).join("");
-    paintPager("Results", resultPage, rowsPerPage, matched.length);
+    const matched=await readPage("preview",{view:state.view,query:normalizeText(state.q),forceLab:state.forceLab,page:resultPage},()=>turn===searchTurn);
+    if(!matched||turn!==searchTurn)return;
+    resultPage=matched.page;
+    byId("opmLsTEmpty").hidden = Boolean(matched.count);
+    byId("opmLsTHead").innerHTML = matched.count ? `<tr>${columns.map(column => `<th scope="col">${escapeHtml(column)}</th>`).join("")}</tr>` : "";
+    byId("opmLsTBody").innerHTML = matched.rows.map(row => `<tr>${columns.map(column => `<td>${escapeHtml(row[column] ?? "")}</td>`).join("")}</tr>`).join("");
+    paintPager("Results", resultPage, rowsPerPage, matched.count);
   }
   function updateExportState() {
     const counts = {
@@ -1411,7 +1468,9 @@ if (inWorker) {
   }
   async function downloadWorkbook(kind) {
     if (!state.processed || state.activeUploads || processing || exportPending) return;
+    if (state.site!==currentSite()) {invalidateResults();updateUploadState();showStatus("تغيّر موقع التشغيل. أعد تجهيز الملفات للموقع الجديد.",true);return;}
     exportPending = true;
+    updateUploadState();
     updateExportState();
     const owner = inputRevision;
     const revision = resultRevision;
@@ -1431,10 +1490,7 @@ if (inWorker) {
         dateIso: state.dateIso,
         site,
         forceLab: state.forceLab,
-        origAll: kind === "orig" ? state.origAll : [],
-        labMerged: kind === "both" ? state.labMerged : [],
-        labBorg: kind === "both" || kind === "borg" ? state.labBorg : [],
-        labMokh: kind === "both" || kind === "mokh" ? state.labMokh : []
+        paged:true
       })), revision);
       if (owner !== inputRevision || revision !== resultRevision || !state.processed) return;
       const url = URL.createObjectURL(new Blob([bytes], {
@@ -1453,6 +1509,7 @@ if (inWorker) {
     } finally {
       if (owner === inputRevision) {
         exportPending = false;
+        updateUploadState();
         updateExportState();
       }
     }
@@ -1497,6 +1554,7 @@ if (inWorker) {
   </nav>`;
   }
   function bindLabPaging() {
+    byId("opmLsCancel").onclick=cancelOperation;
     byId("opmLsResultsPrev").onclick = () => {
       resultPage--;
       void paintTable();
@@ -1544,7 +1602,7 @@ if (inWorker) {
             <div class="opm-ls-title">
               <span class="opm-ls-ico">${labIcon}</span>
               <div>
-                <h2 id="opmLsTitle">شيتات المعامل</h2>
+                <h2 id="opmLsTitle">تجميع شيتات المعامل</h2>
                 <small id="opmLsNextStep" aria-live="polite"></small>
               </div>
             </div>
@@ -1560,7 +1618,10 @@ if (inWorker) {
           </div>
         </header>
 
-        <main class="opm-ls-main"><div id="opmLsInlineStatus" class="opm-ls-inline-status" role="status" hidden></div>
+        <main class="opm-ls-main">
+          <div class="ls-route"><span data-stage="1">اختيار الملفات</span><i></i><span data-stage="2">مراجعة ودمج</span><i></i><span data-stage="3">معاينة وتصدير</span><small>تتم المعالجة على جهازك</small></div>
+          <div id="opmLsTask" hidden><strong id="opmLsStage" role="status"></strong><progress id="opmLsProgress" aria-label="تقدم العملية"></progress><button id="opmLsCancel" type="button">إلغاء العملية</button></div>
+          <div id="opmLsInlineStatus" class="opm-ls-inline-status" role="status" hidden></div>
           \x3c!-- STEP 1 --\x3e
           <section class="opm-ls-card">
             <div class="opm-ls-sec-hd">
@@ -1620,9 +1681,9 @@ if (inWorker) {
           <section id="opmLsResSec" class="opm-ls-res" hidden>
             <ul id="opmLsDiagnostics" class="opm-ls-card opm-ls-file-notes" aria-live="polite" hidden></ul>
             <div class="opm-ls-kpis">
-              <div class="opm-ls-kpi is-teal"><small>تحاليل FIT (نعم)</small><strong id="opmLsKFit">0</strong></div>
-              <div class="opm-ls-kpi is-sky"><small>تحاليل PSA (تم سحب العينة)</small><strong id="opmLsKPsa">0</strong></div>
-              <div class="opm-ls-kpi is-hero"><small>الإجمالي (FIT + PSA)</small><strong id="opmLsKTot">0</strong></div>
+              <div class="opm-ls-kpi is-teal"><small>استلام عينة FIT</small><strong id="opmLsKFit">0</strong></div>
+              <div class="opm-ls-kpi is-sky"><small>سحب عينة PSA</small><strong id="opmLsKPsa">0</strong></div>
+              <div class="opm-ls-kpi is-hero"><small>إجمالي التحاليل</small><strong id="opmLsKTot">0</strong></div>
             </div>
 
             <div class="opm-ls-card">
@@ -1630,14 +1691,14 @@ if (inWorker) {
               <div class="opm-ls-exp-grid">
                 <div class="opm-ls-exp-box">
                   <div>
-                    <h4>1) النسخة الأصلية (كل البيانات بدون شروط)</h4>
+                    <h4>جميع السجلات</h4>
                     <p id="opmLsOrigDesc">تشمل كل الحالات وموقف FIT ومسؤول العيادة.</p>
                   </div>
                   <button type="button" id="opmLsExpOrig" class="opm-ls-primary" style="width:100%">⬇ تحميل النسخة الأصلية (<span id="opmLsCOrig">0</span>)</button>
                 </div>
                 <div class="opm-ls-exp-box is-sky">
                   <div>
-                    <h4>2) المجمع ونسخ المعامل (مطبق عليها الشروط للطباعة)</h4>
+                    <h4>كشوف التحاليل الجاهزة للطباعة</h4>
                     <div class="opm-ls-force-row">
                       <span>اسم المعمل:</span>
                       <button type="button" data-ls-force="auto" class="opm-ls-fbtn is-active">عادي (البرج والمختبر)</button>
@@ -1706,7 +1767,6 @@ if (inWorker) {
           resultRevision++;
           if (exportPending) byId("opmLsInlineStatus").hidden = true;
           resultPage = 0;
-          prepareMergedView();
           $();
         }
       })), e.querySelectorAll("[data-ls-v]").forEach(t => t.addEventListener("click", () => {
@@ -1739,7 +1799,10 @@ if (inWorker) {
     overlay.returnFocus?.focus();
     overlay.returnFocus = null;
   }
-  window.OPMSessionModules.subscribe(syncSite);
+  window.OPMSessionModules.subscribe(ev=>{
+    if(ev?.detail?.locked){closeTool();resetLabTool();}
+    else syncSite();
+  });
   document.addEventListener("dashboardRegionChanged", syncSite);
   window.OPMLabSheetsTool = Object.freeze({
     open: openTool,

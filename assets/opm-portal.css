@@ -239,8 +239,6 @@ html #v50AnalysisShell.opm-v165 .opm-refused-split.is-current .opm-split-pulse .
 :where(html.opm-low-power) .opm158-audit::backdrop,:where(html.opm-low-power) #labReviewDetail::backdrop,:where(html.opm-low-power) .aurora-dialog::backdrop,:where(html.opm-low-power) .ch10-modal,:where(html.opm-low-power) .daily-modal,:where(html.opm-low-power) body.ui-nav-open #uiBackdrop,:where(html.opm-low-power) #mfEdit::backdrop,:where(html.opm-low-power) #mfView::backdrop,:where(html.opm-low-power) .brand-header,:where(html.opm-low-power) #opmMobSheet .mob-sheet-bg,:where(html.opm-low-power) #dailyLabDashboard .opm-lt-tip,:where(html.opm-low-power) .opm-ls-head{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 @media(prefers-reduced-motion:reduce){html *,html *::before,html *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
-#opmTeamWorkNav { border:1px solid #126b62; border-radius:9px; background:#126358; color:#fff; padding:.35rem 1rem; font:inherit; font-size:.9rem; font-weight:700; cursor:pointer; transition:background .16s ease,transform .14s ease }
-#opmTeamWorkNav:hover { background:#0f534a }
 
 /* Daily laboratory controls share one full-width row stack. */
 #dailyLabDashboard .lab131-calendar {
