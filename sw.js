@@ -1,5 +1,5 @@
 // Public application shell only. API replies, sheet data and session state never enter this cache.
-const OPM_SHELL_REVISION = "22e7dda79cee0b59";
+const OPM_SHELL_REVISION = "de41a7c1c38f1727";
 const OPM_STARTUP_ASSETS = [
   "assets/cairo-arabic.woff2?v=748022f50c42",
   "assets/cairo-latin-ext.woff2?v=da6ada83c3a8",
@@ -10,9 +10,9 @@ const OPM_STARTUP_ASSETS = [
   "assets/opm-97612e96e519.webp?v=97612e96e519",
   "assets/opm-booking-region.js?v=492700211e1f",
   "assets/opm-chat.js?v=aa637be53f58",
-  "assets/opm-daily-model.js?v=b231f3c142b8",
-  "assets/opm-daily.css?v=0a5369cff04e",
-  "assets/opm-daily.js?v=0e67edb043ae",
+  "assets/opm-daily-model.js?v=76115b9897a3",
+  "assets/opm-daily.css?v=7ccec5534f84",
+  "assets/opm-daily.js?v=bee4a6e3408a",
   "assets/opm-journey-charts.css?v=20256b2025ac",
   "assets/opm-journey-charts.js?v=c43ca3b18507",
   "assets/opm-journey-executive.css?v=1e7aa9837559",
@@ -36,10 +36,10 @@ const OPM_STARTUP_ASSETS = [
 ];
 const OPM_CORE_ASSETS = [
   "assets/opm-lab-sheets.js?v=f60dfa4aeef3",
-  "assets/opm-daily.css?v=0a5369cff04e",
+  "assets/opm-daily.css?v=7ccec5534f84",
   "assets/opm-lab-ui.css?v=5ccbffd9d3b4",
-  "assets/opm-daily.js?v=0e67edb043ae",
-  "assets/opm-daily-model.js?v=b231f3c142b8",
+  "assets/opm-daily.js?v=bee4a6e3408a",
+  "assets/opm-daily-model.js?v=76115b9897a3",
   "assets/opm-booking-region.js?v=492700211e1f",
   "assets/opm-portal.css?v=0162df41565f",
   "assets/opm-startup-01.js?v=08f6413c0354",

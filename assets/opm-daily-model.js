@@ -100,8 +100,65 @@
       status: "ok",
       schema: "opm-daily-v1",
       through: "2026-11-30",
+      homeOnly: true,
       gw: { rows: rows.length },
     };
+  }
+  // A private, session-only extract may fill the missing contracts on older servers.
+  const loginAreas = [
+    [Q, ""],
+    [Q, ""],
+    [B, "banha"],
+    [B, "qalyoub"],
+  ];
+  function readExtract(data) {
+    const fail = () => {
+      throw Error("invalid extract");
+    };
+    const validDate = (d) =>
+      typeof d === "string" &&
+      /^2026-\d\d-\d\d$/.test(d) &&
+      Number.isFinite(Date.parse(d)) &&
+      new Date(d).toISOString().slice(0, 10) === d;
+    if (
+      data?.format !== "opm-reconciliation-1" ||
+      !validDate(data.through) ||
+      !Array.isArray(data.people) ||
+      data.people.length !== 2
+    )
+      fail();
+    const nurses = [];
+    data.people.forEach((names, index) => {
+      if (!Array.isArray(names) || names.length !== (index ? 5 : 6)) fail();
+      for (const name of names) {
+        if (typeof name !== "string" || !/^[\p{L} ]{2,50}$/u.test(name)) fail();
+        nurses.push({ id: "n" + nurses.length, name, role: "nurse", site: index ? "بنها" : Q });
+      }
+    });
+    if (new Set(nurses.map((p) => clean(p.name))).size !== nurses.length) fail();
+    const result = { through: data.through };
+    for (const source of ["periodic", "initiative", "bookings"]) {
+      const rows = data[source],
+        isBooking = source === "bookings";
+      const seen = new Set();
+      if (!Array.isArray(rows) || !rows.length || rows.length > (isBooking ? 365 : 15000)) fail();
+      for (const row of rows) {
+        if (
+          !Array.isArray(row) ||
+          row.length !== (isBooking ? 10 : source === "periodic" ? 7 : 5) ||
+          !validDate(row[0]) ||
+          row[0] > data.through ||
+          !row.slice(isBooking ? 1 : 3).every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 100000)
+        )
+          fail();
+        if (isBooking) {
+          if (seen.has(row[0])) fail();
+          seen.add(row[0]);
+        } else if (loc(row[1])[0] === "unknown" || typeof row[2] !== "string" || row[2].length > 60) fail();
+      }
+      result[source] = isBooking ? rows : { source, rows, nurses, through: data.through, extract: true };
+    }
+    return result;
   }
   function qty(value) {
     const text = clean(value)
@@ -128,6 +185,11 @@
         last = date;
     };
     for (const event of facts.events) {
+      if (
+        (event.kind === "periodicBooking" || event.kind === "repeat") &&
+        (team.sap || facts.input.sources?.periodic?.byUser === false)
+      )
+        continue;
       if (["surveys", "periodicBooking", "repeat", "initiativeBooking"].includes(event.kind))
         consider(event.region, event.date);
     }
@@ -137,7 +199,11 @@
       if (region.town) consider(region.region, row.date);
     }
     const match = lookup(team.periodic?.nurses || team.initiative?.nurses || []);
-    for (const sheet of Object.values(team))
+    for (const [date, ...v] of team.sap?.rows || [])
+      loginAreas.forEach(([region, city], i) => {
+        if ((!town || region !== B || town === city) && (v[i * 2] || v[i * 2 + 1])) consider(region, date);
+      });
+    for (const sheet of [team.periodic, team.initiative].filter(Boolean))
       for (const [date, place, actor, a, b, c] of sheet.rows) {
         if (date <= last || !(qty(a) || qty(b) || qty(c)) || !match(actor).ids.length) continue;
         const [region, city] = loc(place);
@@ -157,7 +223,7 @@
     labFields,
     audit = facts.input.snapshot?.audit,
   }) {
-    const people = (team.periodic?.nurses || team.initiative?.nurses || []).filter(
+    const people = (team.periodic?.nurses || team.initiative?.nurses || team.roster?.nurses || []).filter(
       (p) => p.role === "nurse" && [Q, "بنها"].includes(p.site),
     );
     const resolve = lookup(people),
@@ -247,12 +313,27 @@
     for (const { kind, region, date, key } of facts.events) {
       const metric = kinds.get(kind);
       if (!metric || !inRange(date)) continue;
+      if (
+        (team.sap || facts.input.sources?.periodic?.byUser === false) &&
+        (metric === "periodic" || metric === "repeat")
+      )
+        continue;
       if (region === "unknown" && ["periodic", "repeat"].includes(metric)) unknown++;
       if (!regions.includes(region)) continue;
       const id = [date, region, kind, key].join("|");
       if (eventKeys.has(id)) continue;
       eventKeys.add(id);
       increase(bucket(date, region).actual, metric, 1);
+    }
+    for (const [date, ...v] of team.sap?.rows || []) {
+      if (!inRange(date)) continue;
+      unknown += v[8];
+      loginAreas.forEach(([region, city], i) => {
+        if (!allowed(region, city) || !(v[2 * i] || v[2 * i + 1])) return;
+        const target = bucket(date, region);
+        increase(target.actual, "periodic", v[2 * i]);
+        increase(target.actual, "repeat", v[2 * i + 1]);
+      });
     }
     const identity = (r, d, k) =>
       [d, k, window.__opmNormalizeId(r.sap), window.__opmNormalizeId(r.nid)].join("|");
@@ -297,15 +378,26 @@
     }
     if (Object.values(team).some((t) => t.through && to > t.through))
       for (const region of regions) bucket(to, region);
+    for (const source of Object.values(team))
+      if (source.through && from <= source.through && source.through < to)
+        for (const region of regions) bucket(source.through, region);
     if (!days.size) for (const region of regions) bucket(to, region);
     const dates = [...days.keys()].sort().reverse();
     const ledger = dates.flatMap((date) => regions.map((region) => bucket(date, region)));
     function value(row, key, side) {
       const meta = measures.find((m) => m[0] === key);
-      if (side === "actual") return ready[meta[3]] ? row.actual[key] : null;
+      if (side === "actual") {
+        if (meta?.[3] === "periodic" && team.sap)
+          return row.date <= team.sap.through ? row.actual[key] : null;
+        if (meta?.[3] === "periodic" && facts.input.sources?.periodic?.byUser === false) return null;
+        return ready[meta?.[3]] ? row.actual[key] : null;
+      }
       const source = meta?.[4] || "periodic";
       if (!available[source] || row.invalid.has(key)) return null;
-      if (team[source]?.through && (row.date > team[source].through || (town && row.region === B)))
+      if (
+        (team[source]?.through && row.date > team[source].through) ||
+        (town && row.region === B && team[source]?.homeOnly)
+      )
         return null;
       if (
         meta?.[4] === "lab" &&
@@ -324,17 +416,38 @@
       }
       return sum;
     }
+    // Keep each subtotal on its own verified coverage. Never subtract unlike scopes.
+    function coverage(group, key, side) {
+      let sum = 0,
+        count = 0,
+        first = "",
+        last = "";
+      for (const row of group) {
+        const v = value(row, key, side);
+        if (v === null) continue;
+        sum += v;
+        count++;
+        if (!first || first > row.date) first = row.date;
+        if (!last || last < row.date) last = row.date;
+      }
+      return { value: count ? sum : null, partial: count > 0 && count < group.length, first, last, count };
+    }
     function comparison(group) {
       return measures.map(([key, title, hint]) => {
-        const actual = total(group, key, "actual"),
-          logged = total(group, key, "counts");
+        const a = coverage(group, key, "actual"),
+          l = coverage(group, key, "counts");
+        const actual = a.value,
+          logged = l.value;
         return {
           key,
           title,
           hint,
           actual,
           logged,
-          diff: actual === null || logged === null ? null : actual - logged,
+          a,
+          l,
+          partial: a.partial || l.partial,
+          diff: a.partial || l.partial || actual === null || logged === null ? null : actual - logged,
           outside: total(group, key, "outside"),
           shared: total(group, key, "shared"),
         };
@@ -372,7 +485,22 @@
       available,
       regions,
       total,
+      coverage,
+      team,
+      ready,
+      labFields,
+      bookings: facts.input.sources?.periodic?.bookings,
+      legacyBookings: facts.input.sources?.periodic?.byUser === false && !team.sap,
     };
   }
-  window.OPMDailyModel = Object.freeze({ build, latest, adapt, labels, fields, measures, areas });
+  window.OPMDailyModel = Object.freeze({
+    build,
+    latest,
+    adapt,
+    readExtract,
+    labels,
+    fields,
+    measures,
+    areas,
+  });
 })();

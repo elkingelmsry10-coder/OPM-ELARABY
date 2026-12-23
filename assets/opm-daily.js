@@ -74,6 +74,9 @@
     request = null,
     lastRead = 0,
     team = {},
+    network = {},
+    extract = null,
+    lastProblem = "",
     errors = [],
     mode = "compare",
     metric = "survey",
@@ -112,7 +115,10 @@
     request?.abort();
     request = null;
     lastRead = 0;
-    team = {};
+    closeProof();
+    team = network = {};
+    extract = null;
+    lastProblem = "";
     errors = [];
     day = person = "";
     layout = "cards";
@@ -128,13 +134,69 @@
     root.hidden = true;
     panel.removeAttribute("data-daily-review");
   }
+  function chooseData() {
+    team = { ...network };
+    if (extract) {
+      for (const key of ["periodic", "initiative"]) {
+        if (!team[key] || team[key].homeOnly || team[key].saved) team[key] = extract[key];
+      }
+      if (
+        !window.__CHECKUP_EXECUTION_STATE__?.periodic?.byUser ||
+        !window.__CHECKUP_EXECUTION_STATE__?.periodic?.ready
+      )
+        team.sap = { rows: extract.bookings, through: extract.through, extract: true };
+    }
+  }
+  function redraw() {
+    chooseData();
+    if (window.__dailyRegionalFollowLatest) window.renderDailyRegionalData?.();
+    queue();
+  }
+  async function importExtract(file) {
+    const sid = session();
+    if (!sid || !file) return;
+    try {
+      if (file.size > 3000000) throw Error("size");
+      const packet = model.readExtract(JSON.parse(await file.text()));
+      if (sid !== session() || sid !== token) return;
+      extract = packet;
+      lastProblem = "";
+    } catch {
+      if (sid !== session()) return;
+      lastProblem = "الملف غير صالح. اختر ملف استكمال المقارنة بصيغة JSON.";
+    }
+    redraw();
+  }
+  function supplement(c) {
+    const need =
+      c.legacyBookings ||
+      !c.ready.periodic ||
+      ["initiative", "periodic"].some((k) => !team[k] || team[k].homeOnly || team[k].saved);
+    if ((request && !lastRead && !extract) || (!need && !extract && !lastProblem)) return "";
+    const using = Object.values(team).some((k) => k.extract);
+    return `<div class="dr-load">
+      <span role="status">${e(lastProblem) || (extract ? (using ? "ملف خاص حتى " + fmt(extract.through) + " · للجلسة الحالية" : "اكتملت القراءة المباشرة") : "يمكن استكمال المصادر الناقصة بملف خاص على جهازك")}</span>
+      ${using && c.to > extract.through ? `<button type="button" data-cutoff>عرض حتى ${fmt(extract.through)}</button>` : ""}
+      <button type="button" data-import>${icon("list")}${extract ? "تغيير الملف" : "استكمال البيانات"}</button>
+      ${extract ? '<button type="button" data-forget>إزالة الملف</button>' : ""}
+      <input hidden type="file" accept=".json,application/json" id="drExtract"/>
+    </div>`;
+  }
   async function fetchDaily(refresh = false) {
-    if (!token || request || !active() || !visible() || (!refresh && Date.now() - lastRead < 300000)) return;
+    if (
+      !token ||
+      request ||
+      !active() ||
+      !visible() ||
+      (!refresh && Date.now() - lastRead < (errors.length ? 60000 : 300000))
+    )
+      return;
     const ctrl = (request = new AbortController()),
       sid = token;
     const tasks = ["periodic", "initiative"];
     errors = [];
     queue();
+    const capabilityRead = Promise.resolve(window.__opmTransport52?.init?.(refresh)).catch(() => []);
     if (refresh) {
       Promise.resolve()
         .then(() => window.loadCheckupSourceSheets?.(true))
@@ -143,7 +205,7 @@
         .then(() => window.__opmRefreshGoogleAttendanceSoft?.())
         .catch(() => {});
     }
-    const features = await Promise.resolve(window.__opmTransport52?.init?.()).catch(() => []);
+    const features = await capabilityRead;
     if (request !== ctrl || sid !== session()) return;
     const legacy = features?.includes("teamWorkReadV1") && !features.includes("teamDailyV1");
     async function read(params) {
@@ -156,14 +218,15 @@
         signal: ctrl.signal,
       });
     }
-    const roster = legacy ? read({ op: "teamRoster" }) : null;
+    let roster;
+    const getRoster = () => (roster ||= read({ op: "teamRoster" }));
     async function prior(source) {
       const [gid, tq] =
         source === "periodic"
           ? ["1221154039", "select B,E,F,G,H,I,J,K,L"]
           : ["1143929980", "select B,E,F,H,M"];
       const [list, sheet] = await Promise.all([
-        roster,
+        getRoster(),
         read({
           op: "q",
           book: "1Ln-hAr4e3lbVU5bOltC7RFKo_OfCrinBtpPUd6z4pmI",
@@ -184,7 +247,17 @@
     }
     const result = await Promise.allSettled(
       tasks.map(async (source) => {
-        const reply = legacy ? await prior(source) : await read({ op: "teamDailyV1", source });
+        let reply;
+        if (legacy) reply = await prior(source);
+        else {
+          try {
+            reply = await read({ op: "teamDailyV1", source });
+            if (!features?.length && reply?.status !== "ok") throw Error("contract");
+          } catch (err) {
+            if (ctrl.signal.aborted || features?.length) throw err;
+            reply = await prior(source);
+          }
+        }
         if (
           reply?.status !== "ok" ||
           reply.schema !== "opm-daily-v1" ||
@@ -204,15 +277,24 @@
       }),
     );
     if (request !== ctrl || ctrl.signal.aborted || sid !== session()) return;
-    request = null;
-    team = {};
+    const next = {};
     result.forEach((item, i) => {
-      if (item.status === "fulfilled") team[tasks[i]] = item.value;
-      else errors.push(["الكشف الدوري", "المبادرات"][i]);
+      const key = tasks[i];
+      if (item.status === "fulfilled") next[key] = { ...item.value, readAt: Date.now() };
+      else {
+        if (network[key]) next[key] = { ...network[key], saved: true };
+        errors.push(["الكشف الدوري", "المبادرات"][i]);
+      }
     });
+    if (roster && !next.initiative && !next.periodic) {
+      const list = await roster.catch(() => null);
+      if (sid !== session() || ctrl.signal.aborted) return;
+      if (list?.people?.length) next.roster = { nurses: list.people };
+    }
+    request = null;
+    network = next;
     lastRead = Date.now();
-    if (window.__dailyRegionalFollowLatest) window.renderDailyRegionalData?.();
-    queue();
+    redraw();
   }
   function queue() {
     if (!renderFrame)
@@ -227,7 +309,10 @@
       reset();
       token = next;
     }
-    if (!token || !active()) return;
+    if (!token || !active()) {
+      closeProof();
+      return;
+    }
     report = window.__opmExecutiveReport;
     if (!report) return;
     const supported = report.scope === "all" || model.areas.includes(report.scope);
@@ -236,7 +321,10 @@
       panel.dataset.dailyReview = on ? "compare" : "overview";
     root.hidden = !on;
     updateBar(on);
-    if (!on) return;
+    if (!on) {
+      closeProof();
+      return;
+    }
     void fetchDaily();
     const facts = window.__opmExecutive.facts(),
       labInfo = window.__opmGoogleAttendanceSource?.();
@@ -245,6 +333,10 @@
       to = report.to || (today() > "2026-12-31" ? "2026-12-31" : today());
     const ready = { ...report.ready, initiative: report.ready.initiative && report.ready.reference };
     if (facts.input.sources?.periodic?.byUser === false) ready.periodic = false;
+    if (extract) {
+      const needsSAP = !(facts.input.sources?.periodic?.byUser && report.ready.periodic);
+      if (needsSAP !== !!team.sap) chooseData();
+    }
     const audit = facts.input.snapshot?.audit || (labInfo?.loaded ? labInfo.auditRows : null);
     const key = [facts, team, from, to, report.scope, town, audit, labInfo?.columns, ...Object.values(ready)];
     if (!dataKey || key.some((v, i) => v !== dataKey[i])) {
@@ -303,6 +395,7 @@
     const nextPaint = [current, request, day, metric, stale, lastRead, person, layout];
     if (painted && nextPaint.every((v, i) => v === painted[i])) return;
     const staffOnly = current && painted && nextPaint.slice(0, 6).every((v, i) => v === painted[i]);
+    closeProof();
     painted = nextPaint;
     const focus = root.contains(document.activeElement) ? document.activeElement?.dataset.focus : null;
     const scroll = root.querySelector(".dr-scroll")?.scrollLeft;
@@ -375,7 +468,7 @@
             : ["more", "زيادة " + n(-diff)];
   }
   function badge(m) {
-    const [k, label] = state(m);
+    const [k, label] = m.partial ? ["more", "جزئي"] : state(m);
     return `<span class="dr-pill dr-${k}">${k !== "na" ? icon(k) : ""}${label}</span>`;
   }
   function hero(c, observations) {
@@ -391,36 +484,349 @@
       const amount = new Map();
       for (const m of rows) amount.set(m.key, (amount.get(m.key) || 0) + Math.abs(m.diff));
       const peak = [...amount].sort((a, b) => b[1] - a[1])[0];
-      return `<button type="button" class="dr-kpi dr-kpi-${kind}" data-issues="${kind}" ${rows.length ? "" : "disabled"}>
+      return `<button type="button" class="dr-kpi dr-kpi-${kind}" data-issues="${kind}" >
         <span class="dr-kpi-title"><i>${icon(kind)}</i>${title}${rows.length ? icon("back") : ""}</span>
-        <span class="dr-kpi-fig"><b>${active.length ? n(count) : "—"}</b><small>${rows.length ? `${rows.length === 1 ? "في مقارنة واحدة" : "في " + n(rows.length) + " مقارنة"}` : ""}</small></span>
-        <span class="dr-kpi-foot">${peak ? `الأعلى · ${activityLabels[peak[0]]} <b>${n(peak[1])}</b>` : active.length ? "لا توجد فروق في هذا الاتجاه" : "لا توجد مقارنات نشطة"}</span>
+        <span class="dr-kpi-fig"><b ${proofAttr(kind, "summary")}>${active.length ? n(count) : "—"}</b><small ${proofAttr(kind, "summary")}>${rows.length ? `${rows.length === 1 ? "في مقارنة واحدة" : "في " + n(rows.length) + " مقارنة"}` : ""}</small></span>
+        <span class="dr-kpi-foot">${peak ? `الأعلى · ${activityLabels[peak[0]]} <b ${proofAttr(kind, "summary")}>${n(peak[1])}</b>` : active.length ? "لا توجد فروق في هذا الاتجاه" : "لا توجد مقارنات نشطة"}</span>
       </button>`;
     }
     return `<header class="dr-hero" aria-label="ملخص المقارنة للفترة">
       <section class="dr-score">
-      <div class="dr-ring" style="--arc:${rate || 0}%"><b>${rate === null ? "—" : rate + "%"}</b></div>
-      <div><strong>${covered === 1 ? "تطابق " + activityLabels[active[0].key] : "تطابق التسجيل"}</strong><span>${active.length ? `${n(exact)} من ${n(active.length)} مقارنة · ${metricCount}` : "لا توجد مقارنات نشطة"}</span>
+      <div role="button" tabindex="0" ${proofAttr("rate", "summary")} class="dr-ring" style="--arc:${rate || 0}%"><b>${rate === null ? "—" : rate + "%"}</b></div>
+      <div><strong>${covered === 1 ? "تطابق " + activityLabels[active[0].key] : "تطابق التسجيل"}</strong><span ${proofAttr("rate", "summary")}>${active.length ? `${n(exact)} من ${n(active.length)} مقارنة · ${metricCount}` : "لا توجد مقارنات نشطة"}</span>
       <small>${e(c.label)} · <bdi dir="ltr">${period}</bdi></small></div></section>
       ${side("less", "نقص في التسجيل", 1)}${side("more", "زيادة في التسجيل", -1)}
     </header>`;
   }
   const legend = `<span class="dr-key"><span>الفعلي</span><span>المسجّل</span></span>`;
+  const sapTab = "MOH · SAP_دوري_2026_AUTO";
+  const excelTab = "MOH · Excel_Sync";
+  const actualInfo = {
+    survey: [
+      "الموقع · سجل استبيانات الأورام",
+      "تاريخ الاستبيان · حالة التنفيذ",
+      "يُعدّ كل شخص أتمّ الاستبيان مرة في يوم التنفيذ داخل المنطقة. يُستبعد غير المنفّذ.",
+    ],
+    fit: [
+      excelTab,
+      "تسجيلنا · FIT · تاريخ الحضور K",
+      "العينات المنفّذة في «تسجيلنا» بمؤشرات المناطق، بعد توحيد هوية الشخص ونوع العينة وتاريخ التنفيذ. لا تُعدّ الأنابيب المسلّمة فقط.",
+    ],
+    psa: [
+      excelTab,
+      "تسجيلنا · PSA · تاريخ الحضور K",
+      "عينات PSA المنفّذة في «تسجيلنا» بمؤشرات المناطق. تُحسب العينة مرة واحدة للشخص والنوع ويوم التنفيذ.",
+    ],
+    initiative: [
+      "MOH · SAP_مبادرة_2026_AUTO",
+      "A رقم العامل · B تاريخ الحجز Created On",
+      "يُحسب حجز واحد لكل عامل في اليوم. تتحدد منطقة العامل من البيانات المرجعية.",
+    ],
+    periodic: [sapTab, "C · General-Per", "حجز دوري واحد للعامل في اليوم."],
+    repeat: [sapTab, "C · Consul - Gen", "تردد واحد للعامل في اليوم."],
+    combined: [
+      sapTab,
+      "C · General-Per + Consul - Gen",
+      "عدد حجوزات الدوري مضافًا إليه التردد دون السمعيات.",
+    ],
+  };
+  const registeredInfo = {
+    survey: [
+      "المبادرات",
+      "F · عمل استبيان علي الوزارة",
+      "مجموع الاستبيانات الجديدة، دون الاستبيانات السابقة أو إجمالي المراجعات.",
+    ],
+    initiative: ["المبادرات", "M · مبادرة الأمراض المزمنة", "مجموع حجوزات المبادرة المسجلة للتمريض."],
+    fit: ["Excel_Sync", "H · استلام أنبوبة FIT", "عدد حالات الاستلام بقيمة «نعم» المنسوبة لأفراد التمريض."],
+    psa: ["Excel_Sync", "I · موقف تحليل PSA", "عدد حالات «تم سحب العينة» المنسوبة لأفراد التمريض."],
+    p1: ["الكشف الدوري", "G · P1", "مجموع تسجيلات P1."],
+    p2: ["الكشف الدوري", "H · P2", "مجموع تسجيلات P2."],
+    periodic: ["الكشف الدوري", "G + H · P1 + P2", "مجموع عمودَي الحجز دون التردد."],
+    repeat: ["الكشف الدوري", "J · Consulation", "مجموع زيارات التردد المسجلة."],
+    combined: ["الكشف الدوري", "G + H + J · P1 + P2 + التردد", "العمود L للمراجعة فقط، ولا يدخل في الجمع."],
+  };
+  const sapKind = (k) => ["periodic", "repeat", "combined"].includes(k);
+  function describe(c, k, actual) {
+    const info = actual ? actualInfo[k] : registeredInfo[k];
+    if (!info) return [];
+    let [book, field, formula] = info;
+    const lab = k === "fit" || k === "psa";
+    const src = actual
+      ? sapKind(k)
+        ? c.team.sap
+        : null
+      : lab
+        ? null
+        : c.team[["survey", "initiative"].includes(k) ? "initiative" : "periodic"];
+    if (actual && sapKind(k)) {
+      field += " · B تاريخ الأداء · D المستخدم Changed by";
+      formula +=
+        " الحسابات المعتمدة فقط. قويسنا WAAHM63 وARAHMA01، بنها AMABDE33، قليوب AHUSSI10. تُستبعد الحسابات الأخرى والحجوزات المتعارضة.";
+    } else if (!actual) {
+      book = lab ? excelTab : "الطب المهني · " + book;
+      if (lab)
+        formula +=
+          " التاريخ K ومسؤول العيادة L. الطرفان من نفس التابة، والاختلاف في شروط العد ونسبة العينة للفريق.";
+      else
+        formula +=
+          " التاريخ B، والمسؤول " +
+          (info[0] === "المبادرات" ? "E" : "F") +
+          (src?.homeOnly ? "، والتوزيع حسب مقر التمريض." : "، والمنطقة C.") +
+          " ثناء تُحسب لرامي وعلا لهشام.";
+    }
+    const stamp = src?.extract
+      ? "ملف خاص حتى " + fmt(src.through)
+      : src?.saved
+        ? "قراءة محفوظة من " + new Date(src.readAt).toLocaleTimeString("ar-EG", { timeZone: "Africa/Cairo" })
+        : src?.homeOnly
+          ? "متاح حتى " + fmt(src.through)
+          : src?.readAt
+            ? "قراءة الشيت عند " +
+              new Date(src.readAt).toLocaleTimeString("ar-EG", { timeZone: "Africa/Cairo" })
+            : "";
+    return [book, field, formula, stamp];
+  }
+  const proofAttr = (key, side, date = "", region = "", id = "", detail = "") =>
+    `data-proof="${e(key)}" data-side="${side}" data-when="${date}" data-area="${e(region)}" data-id="${e(id)}" data-part="${detail}" title="عرض مصدر الرقم وطريقة حسابه"`;
+  const figure = (v, key, side, date = "", region = "", id = "", part = "") =>
+    `<button type="button" class="dr-figure" ${proofAttr(key, side, date, region, id, part)}>${n(v)}</button>`;
+  function closeProof() {
+    const dialog = $("drProof");
+    dialog?.close?.();
+    dialog?.remove();
+  }
+  function traceParts(c, group, k, actual, value) {
+    if (!value) return "";
+    const totals = new Map();
+    const plus = (name, amount) => {
+      if (amount > 0) totals.set(name, (totals.get(name) || 0) + amount);
+    };
+    if (actual && sapKind(k)) {
+      const selected = new Set(group.map((r) => r.date + "|" + r.region));
+      if (c.team.sap) {
+        const accounts = ["WAAHM63", "ARAHMA01", "AMABDE33", "AHUSSI10"];
+        for (const [date, ...v] of c.team.sap.rows) {
+          accounts.forEach((login, i) => {
+            const region = model.areas[i < 2 ? 0 : 1];
+            if (
+              !selected.has(date + "|" + region) ||
+              (c.town && i >= 2 && (i === 2 ? "banha" : "qalyoub") !== c.town)
+            )
+              return;
+            plus(login, (k === "repeat" ? 0 : v[2 * i]) + (k === "periodic" ? 0 : v[2 * i + 1]));
+          });
+        }
+      } else {
+        for (const row of c.bookings?.values() || []) {
+          if (!selected.has(row.date + "|" + row.region) || (k !== "combined" && row.protocol !== k))
+            continue;
+          if (c.town && row.region === model.areas[1] && row.town !== c.town) continue;
+          plus(row.users.size === 1 ? [...row.users][0] : "أكثر من حساب لنفس الحجز", 1);
+        }
+      }
+    } else if (!actual) {
+      const names = new Map(c.people.map((x) => [x.id, x.name]));
+      for (const row of group) {
+        if (c.total([row], k, "counts") === null) continue;
+        for (const [id, data] of row.people) plus(names.get(id), data.solo[k]);
+        plus("مشترك · مرة واحدة", row.shared[k]);
+      }
+    } else {
+      for (const row of group) plus(areaName(c, row.region), c.total([row], k, "actual"));
+    }
+    if (!totals.size || [...totals.values()].reduce((a, b) => a + b, 0) !== value) return "";
+    return `<details class="dr-audit-split"><summary>${actual ? (sapKind(k) ? "حسب مستخدم الحجز" : "حسب المنطقة") : "تسجيلات الأفراد"} · ${n(value)}</summary>
+       ${[...totals]
+         .sort((a, b) => b[1] - a[1])
+         .map(([name, v]) => `<div class="dr-line"><bdi>${e(name)}</bdi><b>${n(v)}</b></div>`)
+         .join("")}</details>`;
+  }
+  function showProof(el) {
+    const c = current;
+    if (!session() || !visible() || !c) return;
+    closeProof();
+    const { proof: k, side, when, area, id, part } = el.dataset;
+    const period = when ? fmt(when) : c.from === c.to ? fmt(c.to) : fmt(c.from) + " – " + fmt(c.to);
+    const group = (when ? c.summary.byDay.get(when) : c.ledger).filter((r) => !area || area === r.region);
+    const meta = model.measures.find((m) => m[0] === k);
+    let title =
+      meta?.[1] ||
+      {
+        p1: "P1",
+        p2: "P2",
+        rate: "تطابق التسجيل",
+        less: "نقص في التسجيل",
+        more: "زيادة في التسجيل",
+        active: "التمريض النشط",
+        unknown: "حجوزات غير منسوبة",
+        issues: "مراجعة الفروق",
+      }[k];
+    const name = id ? c.people.find((p) => p.id === id)?.name : "";
+    let body = "";
+    if (side === "summary") {
+      const notes = {
+        rate: "نسبة التطابق = عدد المقارنات المتساوية ÷ المقارنات المتاحة النشطة × ١٠٠. تُحسب لكل يوم ومنطقة ونشاط. تُستبعد القيم الناقصة وحالات الصفر على الجانبين وصف المجموع.",
+        less: "مجموع الفروق الموجبة بين الفعلي والمسجّل لكل يوم ومنطقة ونشاط. لا تُخصم الزيادات من هذا الرقم.",
+        more: "مجموع الزيادات عندما يزيد تسجيل التمريض على التنفيذ الفعلي، لكل يوم ومنطقة ونشاط على حدة.",
+        active:
+          "عدد الأسماء المختلفة التي لها تسجيل فردي أو مشترك خلال اليوم، حتى لو عمل نفس الشخص في منطقتين.",
+        unknown: "سجلات SAP ذات حساب غير معتمد أو فارغ أو متعارض من العمود D. لا تدخل في إجمالي المناطق.",
+        issues:
+          "كل اختلاف بين العددين في يوم ومنطقة ونشاط يُعد فرقًا. تشمل الملاحظات أخطاء التسجيل والأعداد خارج قائمة التمريض.",
+      };
+      const split = ["less", "more"].includes(k)
+        ? model.measures
+            .slice(0, 6)
+            .map(([key, label]) => {
+              const v = c.summary.issues.reduce(
+                (acc, { m }) =>
+                  acc + (key === m.key && (k === "less" ? m.diff > 0 : m.diff < 0) ? Math.abs(m.diff) : 0),
+                0,
+              );
+              return v ? `<div class="dr-line"><span>${e(label)}</span><b>${n(v)}</b></div>` : "";
+            })
+            .join("")
+        : "";
+      body = `<section><h3>${e(el.textContent.trim())}</h3><p>${notes[k]}</p>${split}</section>`;
+    } else {
+      const summary = c.comparison(group).find((m) => m.key === k);
+      const both = side === "diff";
+      const detail = (actual) => {
+        const [book, field, formula, stamp] = describe(c, k, actual);
+        const type = actual
+          ? "actual"
+          : part === "outside"
+            ? "outside"
+            : part === "shared"
+              ? "shared"
+              : "counts";
+        const scope = c.coverage(group, k, type);
+        const total = (metric) => {
+          const z = c.coverage(group, metric, type);
+          if (z.value === null || !id) return z.value;
+          return group.reduce(
+            (v, r) => v + (r.people.get(id)?.[part === "joint" ? "joint" : "solo"]?.[metric] || 0),
+            0,
+          );
+        };
+        const value = total(k);
+        const src = actual ? (sapKind(k) ? c.team.sap : null) : c.team[meta?.[4] || "periodic"];
+        let note = "";
+        if (value == null) {
+          if (actual && sapKind(k) && c.legacyBookings)
+            note =
+              "لا توجد بيانات العمود D لتحديد صاحب الحجز. استُبعد توزيع موقع العمل. استخدم ملف الاستكمال.";
+          else if (src?.through && (when || c.from) > src.through)
+            note = "الفترة بعد نهاية التغطية في " + fmt(src.through) + ".";
+          else if (src?.homeOnly && c.town) note = "المصدر لا يفصل بنها عن قليوب. استخدم ملف الاستكمال.";
+          else if (group.some((r) => r.invalid.has(k))) note = "قيمة غير رقمية في السجل. استُبعدت من الحساب.";
+          else
+            note = request
+              ? "جارٍ قراءة المصدر."
+              : "لم تتوفر بيانات هذا المصدر أو أحد أعمدته المطلوبة. جرّب التحديث.";
+        } else if (scope.partial)
+          note =
+            "إجمالي جزئي من " +
+            fmt(scope.first) +
+            " حتى " +
+            fmt(scope.last) +
+            " ضمن البيانات المتاحة. لا يُحسب فرق لإجمالي ناقص.";
+        else if (value === 0) note = "المصدر متاح ولم تُحسب حالات مطابقة داخل النطاق.";
+        const parts =
+          !actual && ["periodic", "combined"].includes(k)
+            ? ["p1", "p2", ...(k === "combined" ? ["repeat"] : [])]
+            : actual && k === "combined"
+              ? ["periodic", "repeat"]
+              : [];
+        const label = actual
+          ? "الفعلي من الموقع"
+          : part === "outside"
+            ? "خارج الفريق"
+            : part === "shared" || part === "joint"
+              ? "المسجّل المشترك"
+              : id
+                ? "التسجيل الفردي"
+                : "المسجّل باسم التمريض";
+        const extra = parts
+          .map((m) => `<span>${activityLabels[m] || m.toUpperCase()} <b>${n(total(m))}</b></span>`)
+          .join("");
+        return `<section class="dr-src-${actual ? "a" : "l"}">
+          <h3>${label}<b>${n(value)}</b></h3>
+          <strong><bdi>${e(book)}</bdi></strong><p class="dr-fields">${field
+            .split(" · ")
+            .map((z) => `<bdi>${e(z)}</bdi>`)
+            .join(" · ")}</p>
+          ${extra ? `<div class="dr-parts">${extra}</div>` : ""}<p>${e(formula)}</p>
+          ${stamp ? `<small>${e(stamp)}</small>` : ""}
+          ${note ? `<p class="dr-reason">${e(note)}</p>` : ""}
+          ${!id && !part ? traceParts(c, group, k, actual, value) : ""}</section>`;
+      };
+      if (!id && meta && (!part || both) && !summary.partial && summary.diff !== null) {
+        const status =
+          summary.diff === null
+            ? "الفرق غير محسوب لعدم اكتمال الطرفين"
+            : summary.diff === 0
+              ? "العددان متساويان"
+              : state(summary)[1];
+        body = `<div class="dr-equation"><span>الفعلي − المسجّل</span><b dir="ltr">${n(summary.actual)} − ${n(summary.logged)} = ${n(summary.diff)}</b></div><p>${status}</p>`;
+      }
+      if (both && summary.diff === null)
+        body += "<p>لا يمكن حساب الفرق قبل اكتمال المصدرين لنفس الفترة والمنطقة.</p>";
+      body += both ? detail(true) + detail(false) : detail(side === "actual");
+      if (!actualInfo[k] || id || part === "shared" || part === "joint")
+        body += "<p>يظهر العمل المشترك لكل مشارك، ويُحسب مرة واحدة في إجمالي الفريق.</p>";
+    }
+    const dlg = document.createElement("dialog");
+    dlg.id = "drProof";
+    dlg.setAttribute("aria-labelledby", "drProofName");
+    dlg.innerHTML = `<header><div><small>مصدر الرقم</small><h2 id="drProofName">${e(title)}</h2></div><button type="button" autofocus aria-label="إغلاق">×</button></header>
+    <div class="dr-proofbody"><p>${name ? e(name) + " · " : ""}${e(area ? areaName(c, area) : c.label)} · <bdi dir="ltr">${period}</bdi></p>${body}</div>`;
+    root.append(dlg);
+    dlg.querySelector("button").onclick = closeProof;
+    dlg.onclick = (ev) => {
+      if (ev.target === dlg) closeProof();
+    };
+    dlg.onclose = () => dlg.remove();
+    if (dlg.showModal) dlg.showModal();
+    else dlg.setAttribute("open", "");
+  }
+  root.addEventListener(
+    "click",
+    (ev) => {
+      const el = ev.target.closest("[data-proof]");
+      if (!el) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      showProof(el);
+    },
+    true,
+  );
+  root.addEventListener("keydown", (ev) => {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-proof]:not(button)")) {
+      ev.preventDefault();
+      showProof(ev.target);
+    } else if (ev.key === "Escape") closeProof();
+  });
+
   function comparison(rows, issues) {
     const order = ["survey", "fit", "psa", "initiative", "periodic", "repeat", "combined"];
-    return `<section class="dr-card dr-comp"><header><h3>${icon("chart")} مقارنة الأنشطة</h3><small>إجمالي الفترة</small></header>
-    <div class="dr-grid dr-tablehead"><span>النشاط</span><span>الفعلي</span><span>المسجّل</span><span>الفرق</span></div>
+    return `<section class="dr-card dr-comp"><header><h3>${icon("chart")} مقارنة الأنشطة</h3><small>المس الرقم لمعرفة مصدره</small></header>
+    <div class="dr-grid dr-tablehead"><span>النشاط</span><span class="dr-a">الفعلي<small>من الموقع</small></span><span class="dr-l">المسجّل<small>التمريض</small></span><span>الفرق</span></div>
     ${order
       .map((key) => {
         const m = rows.find((x) => x.key === key);
         const title = key === "combined" ? "مجموع الدوري والتردد" : m.title;
-        return `<button type="button" class="dr-grid dr-item ${key === "combined" ? "dr-subtotal" : ""}" data-metric="${key}" data-focus="${key}" aria-pressed="${key === metric}" title="${e(m.hint)}">
-        <strong class="dr-activity"><i>${icon(key)}</i>${title}</strong><b>${n(m.actual)}</b><b>${n(m.logged)}</b>
+        const cell = (v, side, info) =>
+          `<button type="button" class="dr-num ${side === "actual" ? "dr-a" : "dr-l"}" ${proofAttr(key, side)} aria-label="${title} · ${side === "actual" ? "الفعلي" : "المسجل"} ${n(v)} · عرض المصدر"><b>${n(v)}</b>${info.partial ? "<small>جزئي</small>" : ""}</button>`;
+        return `<div class="dr-grid dr-item ${key === "combined" ? "dr-subtotal" : ""}" data-metric="${key}" data-chosen="${key === metric}">
+        <button type="button" data-metric="${key}" data-focus="${key}" aria-pressed="${key === metric}" class="dr-activity"><i>${icon(key)}</i>${title}</button>
+        ${cell(m.actual, "actual", m.a)}${cell(m.logged, "logged", m.l)}
+        <button type="button" class="dr-diff" ${proofAttr(key, "diff")} aria-label="فرق ${title} وطريقة حسابه">
         ${m.diff === 0 && issues.has(key) ? '<span class="dr-pill dr-more">فروق تفصيلية</span>' : badge(m)}
-        </button>`;
+        </button></div>`;
       })
       .join("")}
-    <div class="dr-foot">${rows.some((r) => r.diff == null) ? "— تعني أن العدد غير متاح. " : ""}اختر نشاطًا لمراجعة الأيام والمناطق.</div></section>`;
+    <div class="dr-foot">${rows.some((r) => r.diff == null) ? "— تعني أن العدد غير متاح. " : ""}اختر اسم النشاط لعرض الرسم، أو اضغط الفرق لمراجعة الحساب.</div></section>`;
   }
   function areaName(c, region) {
     return region === model.areas[1] && c.town ? (c.town === "banha" ? "بنها" : "قليوب") : labels[region];
@@ -449,23 +855,23 @@
         (
           m,
         ) => `<button type="button" data-day="${m.date}" data-focus="graph${m.date}" aria-pressed="${m.date === day}" aria-label="${fmt(m.date)} · الفعلي ${n(m.actual)}، المسجل ${n(m.logged)}">
-    <span>${[m.actual, m.logged].map((v) => `<i style="height:${(100 * (v || 0)) / peak}%"><b>${n(v)}</b></i>`).join("")}</span><small>${short(m.date)}</small></button>`,
+    <span>${[m.actual, m.logged].map((v, i) => `<i ${proofAttr(metric, i ? "logged" : "actual", m.date)} style="height:${(100 * (v || 0)) / peak}%"><b>${n(v)}</b></i>`).join("")}</span><small>${short(m.date)}</small></button>`,
       )
       .join("")}</div>`
         : "";
     const composition = () => {
       if (!["combined", "periodic"].includes(metric)) return "";
-      return `<div class="dr-breakout">المسجّل <bdi>P1 · ${n(c.total(group, "p1", "counts"))}</bdi> <bdi>P2 · ${n(c.total(group, "p2", "counts"))}</bdi> ${metric === "combined" ? "تردد · " + n(c.total(group, "repeat", "counts")) : ""}</div>`;
+      return `<div class="dr-breakout">المسجّل <bdi>P1 · ${figure(c.total(group, "p1", "counts"), "p1", "logged", day)}</bdi> <bdi>P2 · ${figure(c.total(group, "p2", "counts"), "p2", "logged", day)}</bdi> ${metric === "combined" ? "تردد · " + figure(c.total(group, "repeat", "counts"), "repeat", "logged", day) : ""}</div>`;
     };
     const total = c.comparison(group).find((m) => m.key === metric);
-    const sum = `<div class="dr-focusday"><bdi>${fmt(day)}</bdi><span>فعلي <strong>${n(total.actual)}</strong></span><span>مسجّل <strong>${n(total.logged)}</strong></span>${badge(total)}</div>`;
-    const track = (v, title, logged) =>
-      `<div class="dr-track ${logged ? "dr-logged" : ""}"><span>${title}</span><i><b style="width:${(100 * (v || 0)) / areaMax}%"></b></i><b>${n(v)}</b></div>`;
+    const sum = `<div class="dr-focusday"><bdi>${fmt(day)}</bdi><span>فعلي ${figure(total.actual, metric, "actual", day)}</span><span>مسجّل ${figure(total.logged, metric, "logged", day)}</span><button type="button" class="dr-diff" ${proofAttr(metric, "diff", day)}>${badge(total)}</button></div>`;
+    const track = (v, title, logged, region) =>
+      `<div class="dr-track ${logged ? "dr-logged" : ""}"><span>${title}</span><i><b style="width:${(100 * (v || 0)) / areaMax}%"></b></i>${figure(v, metric, logged ? "logged" : "actual", day, region)}</div>`;
     const areaRows = values
       .map(
         (m) => `<div class="dr-area">
-      <div><strong>${areaName(c, m.region)}</strong>${badge(m)}</div>
-      ${track(m.actual, "الفعلي", false)}${track(m.logged, "المسجّل", true)}
+      <div><strong>${areaName(c, m.region)}</strong><button type="button" class="dr-diff" ${proofAttr(metric, "diff", day, m.region)}>${badge(m)}</button></div>
+      ${track(m.actual, "الفعلي", false, m.region)}${track(m.logged, "المسجّل", true, m.region)}
     </div>`,
       )
       .join("");
@@ -474,7 +880,7 @@
       ${chart}${sum}
       <div class="dr-distribution">${areaRows}</div>
       ${composition()}
-      <div class="dr-foot">${total.shared ? `منه مشترك · ${n(total.shared)}<span> · </span>` : ""}${e(selected.hint)}</div>
+      <div class="dr-foot">${total.shared ? `منه مشترك · ${figure(total.shared, metric, "logged", day, "", "", "shared")}<span> · </span>` : ""}${e(selected.hint)}</div>
     </section>`;
   }
 
@@ -511,12 +917,12 @@
           const [solo, shared] = pair;
           const split =
             k === "periodic"
-              ? `<small><bdi>P1 ${n(values.p1?.[0])}</bdi> · <bdi>P2 ${n(values.p2?.[0])}</bdi></small>`
+              ? `<small><bdi ${proofAttr("p1", "logged", day, r.region, r.person.id, "solo")}>P1 ${n(values.p1?.[0])}</bdi> · <bdi ${proofAttr("p2", "logged", day, r.region, r.person.id, "solo")}>P2 ${n(values.p2?.[0])}</bdi></small>`
               : "";
           const percentage = totals[k] ? (100 * solo) / totals[k] : 0;
           return [
             `<span class="dr-entry ${k === metric ? "chosen" : ""}"><span>${activityLabels[k]}</span>
-        ${solo ? `<b>${n(solo)}</b>` : ""}${shared ? `<em>مشترك ${n(shared)}</em>` : ""}
+        ${solo ? `<b ${proofAttr(k, "logged", day, r.region, r.person.id, "solo")}>${n(solo)}</b>` : ""}${shared ? `<em ${proofAttr(k, "logged", day, r.region, r.person.id, "joint")}>مشترك ${n(shared)}</em>` : ""}
         ${person ? `${split}<span class="dr-personbar"><i style="width:${percentage}%"></i></span>` : ""}</span>`,
           ];
         })
@@ -540,7 +946,7 @@
         );
         return `<section class="dr-unit ${region === model.areas[0] ? "dr-q" : "dr-b"}">
       <div class="dr-unit-head"><h4><i></i>${areaName(c, region)}</h4>
-      ${person ? "" : `<span><bdi>${activityLabels[metric]}</bdi> <b>${n(amount)}</b></span>`}</div>
+      ${person ? "" : `<span><bdi>${activityLabels[metric]}</bdi> ${figure(amount, metric, "logged", day, region)}</span>`}</div>
       ${active.map(member).join("")}
       ${inactive.length ? `<div class="dr-quiet"><small>بدون تسجيل ظاهر</small>${inactive.map((r) => `<button type="button" data-nurse="${e(r.person.id)}">${e(r.person.name)}</button>`).join("")}</div>` : ""}
       </section>`;
@@ -573,7 +979,7 @@
             .reverse()
             .map(
               (s) =>
-                `<button type="button" data-day="${s.d}" aria-pressed="${day === s.d}" title="فردي ${n(s.count)} · مشترك ${n(s.joint)}"><b>${n(s.count)}</b><i style="height:${((s.count || 0) * 36) / peak}px"></i><small>${short(s.d)}</small></button>`,
+                `<button type="button" data-day="${s.d}" aria-pressed="${day === s.d}" title="فردي ${n(s.count)} · مشترك ${n(s.joint)}"><b ${proofAttr(metric, "logged", s.d, "", person, "solo")}>${n(s.count)}</b><i style="height:${((s.count || 0) * 36) / peak}px"></i><small>${short(s.d)}</small></button>`,
             )
             .join("")}</div>`
         : ""
@@ -595,7 +1001,7 @@
       .slice(gapPage * size, gapPage * size + size)
       .map(
         ({ r, m }) =>
-          `<button type="button" data-day="${r.date}" data-metric="${m.key}"><bdi>${fmt(r.date)}</bdi><span>${areaName(current, r.region)}</span><strong>${m.title}</strong><span>الفعلي ${n(m.actual)} · المسجل ${n(m.logged)}</span>${badge(m)}</button>`,
+          `<button type="button" data-day="${r.date}" data-metric="${m.key}"><bdi>${fmt(r.date)}</bdi><span>${areaName(current, r.region)}</span><strong>${m.title}</strong><span ${proofAttr(m.key, "diff", r.date, r.region)}>الفعلي ${n(m.actual)} · المسجل ${n(m.logged)}</span><span ${proofAttr(m.key, "diff", r.date, r.region)}>${badge(m)}</span></button>`,
       )
       .join("");
     if (!issues.length) box.innerHTML = `<p class="dr-empty">لا يوجد فرق مسجّل في المقارنات المتاحة.</p>`;
@@ -625,10 +1031,10 @@
     const heading = `<tr><th>فرد التمريض</th>${cols.map((col, i) => `<th class="${fields[i] === metric ? "dr-highlight" : ""}">${col}</th>`).join("")}</tr>`;
     const joint = byDay.get(day).some((r) => fields.some((k) => r.shared[k]));
     function totalRow(title, type) {
-      return `<tr><th>${title}</th>${fields.map((k, i) => `<td data-title="${cols[i]}">${n(c.total(byDay.get(day), k, type))}</td>`).join("")}</tr>`;
+      return `<tr><th>${title}</th>${fields.map((k, i) => `<td data-title="${cols[i]}">${figure(c.total(byDay.get(day), k, type), k, "logged", day, "", "", type === "shared" ? "shared" : "")}</td>`).join("")}</tr>`;
     }
     return `<section class="dr-card dr-persons">
-    <header><h3>${icon("team")} تسجيلات الأفراد <span class="dr-count">${n(new Set(rows.filter((p) => p.active).map((p) => p.person.id)).size)} نشط</span></h3>
+    <header><h3>${icon("team")} تسجيلات الأفراد <span role="button" tabindex="0" ${proofAttr("active", "summary", day)} class="dr-count">${n(new Set(rows.filter((p) => p.active).map((p) => p.person.id)).size)} نشط</span></h3>
       <div class="dr-controls"><div class="dr-days">
       <button data-focus="older" data-day="${c.dates[idx + 1] || ""}" type="button" aria-label="اليوم الأقدم" ${idx + 1 >= c.dates.length ? "disabled" : ""}>${icon("forward")}</button>
       <select aria-label="يوم التفاصيل" data-focus="day" id="drDay">${c.dates.map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${fmt(d)}</option>`).join("")}</select>
@@ -653,7 +1059,7 @@
     ${fields
       .map((k, i) => {
         const v = r.values[k];
-        return `<td data-title="${cols[i]}" class="${k === metric ? "dr-highlight" : ""}">${v ? `<span class="dr-value ${v[0] ? "" : "dr-zero"}" style="--fraction:${(v[0] * 100) / max[k]}%">${n(v[0])}</span>${v[1] ? `<small class="dr-joint">مشترك ${n(v[1])}</small>` : ""}` : "—"}</td>`;
+        return `<td data-title="${cols[i]}" class="${k === metric ? "dr-highlight" : ""}">${v ? `<span tabindex="0" role="button" ${proofAttr(k, "logged", day, r.region, r.person.id, "solo")} class="dr-value ${v[0] ? "" : "dr-zero"}" style="--fraction:${(v[0] * 100) / max[k]}%">${n(v[0])}</span>${v[1] ? `<small tabindex="0" role="button" ${proofAttr(k, "logged", day, r.region, r.person.id, "joint")} class="dr-joint">مشترك ${n(v[1])}</small>` : ""}` : figure(null, k, "logged", day, r.region, r.person.id, "solo")}</td>`;
       })
       .join("")}</tr>`,
         )
@@ -685,29 +1091,35 @@
     }
     const { byDay, rows, issues, diffKeys, header } = c.summary;
     const notes = [];
-    if (errors.length) notes.push("تعذّر تحميل " + errors.join(" و") + ".");
+    if (errors.length && !extract)
+      notes.push(
+        "تعذّر تحميل " +
+          errors.join(" و") +
+          (Object.values(team).some((t) => t.saved) ? " · نعرض آخر قراءة ناجحة." : "."),
+      );
+    c.stale = stale;
 
     const outside = rows.slice(0, 6).filter((r) => r.outside);
     const allIssues = c.warnings.length + outside.length;
-    return `${header}
+    return `${header}${supplement(c)}
     ${notes.length ? `<div class="dr-alert" role="status">${notes.map((msg) => `<div>${e(msg)}</div>`).join("")}</div>` : ""}
     <div class="dr-main">${comparison(rows, diffKeys)}${detail(
       c,
       rows.find((r) => r.key === metric),
       byDay,
     )}</div>
-    <details class="dr-card dr-audit"><summary>مراجعة الفروق <span>${issues.length ? n(issues.length) + " فرق" : ""}${allIssues ? " · " + n(allIssues) + " ملاحظة" : ""}</span></summary>
+    <details class="dr-card dr-audit"><summary>مراجعة الفروق <span ${proofAttr("issues", "summary")}>${issues.length ? n(issues.length) + " فرق" : ""}${allIssues ? " · " + n(allIssues) + " ملاحظة" : ""}</span></summary>
     <div class="dr-filters"><button type="button" data-issues="all">الكل</button><button type="button" data-issues="less">نقص</button><button type="button" data-issues="more">زيادة</button></div>
     <div class="dr-gaps"></div><div class="dr-paging"></div>
     <div class="dr-notes">
     ${stale ? "<p>تتضمن المقارنة أعدادًا من آخر قراءة محفوظة.</p>" : ""}
     <p>نحسب التطابق لكل نشاط له أعداد فعلية ومسجّلة متاحة في اليوم والمنطقة، ونستبعد الحالات التي يكون فيها العددان صفرًا. لا يدخل صف المجموع في الحساب. نعرض النقص والزيادة كلًّا على حدة قبل جمع الفترة.</p>
-    ${c.unknown && report.scope === "all" ? `<p>حجوزات غير منسوبة خارج المقارنة · ${n(c.unknown)}</p>` : ""}
+    ${c.unknown && report.scope === "all" ? `<p>حجوزات غير منسوبة خارج المقارنة · ${figure(c.unknown, "unknown", "summary")}</p>` : ""}
     ${c.warnings.map((w) => `<p>${fmt(w.date)} · ${labels[w.region] || "غير محدد"} · ${e(w.text)}</p>`).join("")}
-    ${outside.map((m) => `<p>${m.title} · ${n(m.outside)} خارج قائمة التمريض أو بدون اسم مطابق خلال الفترة.</p>`).join("")}
-    <p>نطاق الفريق هو تمريض قويسنا وبنها. ${Object.values(team).some((t) => t.through) ? "توزيع السجلات حسب مقر التمريض." : "تُحدد المنطقة حسب مكان أداء العمل في السجل."} تُنسب تسجيلات ثناء لرامي وعلا لهشام.</p>
+    ${outside.map((m) => `<p>${m.title} · ${figure(m.outside, m.key, "logged", "", "", "", "outside")} خارج قائمة التمريض أو بدون اسم مطابق خلال الفترة.</p>`).join("")}
+    <p>نطاق الفريق هو تمريض قويسنا وبنها. ${Object.values(team).some((t) => t.homeOnly) ? "توزيع السجلات حسب مقر التمريض." : "تُحدد المنطقة حسب مكان أداء العمل في السجل."} تُنسب تسجيلات ثناء لرامي وعلا لهشام.</p>
     <p>يُقارن استلام FIT وسحب PSA بتسجيلنا من نفس تابة Excel_Sync. الفروق هنا تخص نسبة العينة للفريق وقواعد العد.</p>
-    ${report.input?.sources?.periodic?.byUser === false ? "" : `<p>الدوري والتردد حسب مستخدم SAP. قويسنا <bdi>WAAHM63 / ARAHMA01</bdi>، بنها <bdi>AMABDE33</bdi>، قليوب <bdi>AHUSSI10</bdi>.</p>`}
+    ${c.legacyBookings ? "" : `<p>الدوري والتردد حسب مستخدم SAP. قويسنا <bdi>WAAHM63 / ARAHMA01</bdi>، بنها <bdi>AMABDE33</bdi>، قليوب <bdi>AHUSSI10</bdi>.</p>`}
     </div>
     </details>${table(c, byDay)}`;
   }
@@ -775,12 +1187,26 @@
       }
       if (sid !== session() || current !== c) return;
       add("أعمال الأفراد", staff);
+      add("مصادر الأرقام", [
+        ["النشاط", "الطرف", "المصدر", "الأعمدة", "طريقة الحساب", "التغطية"],
+        ...model.measures.flatMap(([key, name]) =>
+          [true, false].map((a) => [
+            name,
+            a ? "الفعلي من الموقع" : "المسجّل بالتمريض",
+            ...describe(c, key, a),
+          ]),
+        ),
+      ]);
       add("ملاحظات", [
         ["الفترة", c.from, c.to],
         ["النطاق", c.label],
         [
+          "ملف الاستكمال",
+          Object.values(c.team).some((s) => s.extract) ? "حتى " + fmt(extract.through) : "غير مستخدم",
+        ],
+        [
           "توزيع سجلات الطب المهني",
-          Object.values(team).some((t) => t.through) ? "مقر التمريض حتى 30 نوفمبر" : "منطقة التنفيذ",
+          Object.values(team).some((t) => t.homeOnly) ? "مقر التمريض حتى 30 نوفمبر" : "منطقة التنفيذ",
         ],
         ["المشترك", "يظهر عند كل مشارك ويُحسب مرة واحدة في المقارنة."],
         ["التسجيل", "الخلية الفارغة تعني بيانات غير متاحة."],
@@ -811,6 +1237,24 @@
       const b = ev.target.closest("button");
       if (!b || !session()) return;
       const data = b.dataset;
+      if ("cutoff" in data && extract) {
+        const from = $("dailyOpDateFrom"),
+          to = $("dailyOpDateTo");
+        if (!from.value || from.value > extract.through) from.value = "2026-01-01";
+        to.value = extract.through;
+        to.dispatchEvent(new Event("change", { bubbles: true }));
+        return;
+      }
+      if ("import" in data) {
+        $("drExtract")?.click();
+        return;
+      }
+      if ("forget" in data) {
+        extract = null;
+        lastProblem = "";
+        redraw();
+        return;
+      }
       if ("jump" in data) {
         root.querySelector(".dr-persons")?.scrollIntoView({ block: "start" });
         return;
@@ -857,6 +1301,10 @@
       if (data.metric && data.day) root.querySelector(".dr-detail")?.scrollIntoView({ block: "nearest" });
     });
   root.addEventListener("change", (ev) => {
+    if (ev.target.id === "drExtract") {
+      void importExtract(ev.target.files?.[0]);
+      return;
+    }
     if (ev.target.id === "drSort") {
       metric = ev.target.value;
       userMetric = true;
