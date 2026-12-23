@@ -260,3 +260,195 @@ html[data-theme="dark"] #opmLabSheetsOverlay {
 #opmLabSheetsOverlay #opmLsDateTag {
   display: none !important;
 }
+
+/* A bounded, scrollable work area that leaves the portal in view. */
+dialog#opmLabSheetsOverlay.opm-ls-overlay {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(970px, 90vw);
+  height: fit-content;
+  max-height: 85vh;
+  max-height: 85dvh;
+  min-height: 0;
+  border-radius: 21px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 22px 90px #061f3547;
+  border: 1px solid #94c2bf57;
+  color: var(--ls-key);
+}
+dialog#opmLabSheetsOverlay::backdrop {
+  background: rgba(5, 28, 40, 0.46);
+}
+#opmLabSheetsOverlay .opm-ls-shell {
+  min-height: 0 !important;
+  min-width: 0;
+}
+#opmLabSheetsOverlay .opm-ls-main {
+  gap: 12px !important;
+  padding: 14px 18px 18px !important;
+  min-width: 0 !important;
+}
+#opmLabSheetsOverlay .opm-ls-head {
+  gap: 10px !important;
+  padding: 13px 18px !important;
+  flex: none;
+}
+#opmLabSheetsOverlay #opmLsCloseBtn {
+  display: inline-grid !important;
+  place-items: center;
+  padding: 0 !important;
+  width: 34px;
+  height: 34px;
+  font: 500 23px/1 system-ui !important;
+  border: 1px solid #ffffff45 !important;
+  border-radius: 12px !important;
+}
+#opmLabSheetsOverlay .opm-ls-title {
+  min-width: 0;
+}
+#opmLabSheetsOverlay #opmLsTitle {
+  font-size: 17px !important;
+}
+#opmLabSheetsOverlay .opm-ls-head-l {
+  gap: 6px !important;
+}
+#opmLabSheetsOverlay #opmLsAdminSiteSw:not([hidden]) {
+  display: flex;
+}
+#opmLabSheetsOverlay .opm-ls-head-l:has(#opmLsAdminSiteSw:not([hidden])) #opmLsSiteBadge {
+  display: none;
+}
+#opmLabSheetsOverlay .opm-ls-main > * {
+  min-width: 0;
+}
+#opmLabSheetsOverlay .opm-ls-card {
+  padding: 16px !important;
+}
+#opmLabSheetsOverlay .opm-ls-drop-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#opmLabSheetsOverlay .opm-ls-hint-bar {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#opmLabSheetsOverlay .opm-ls-hint-bar span {
+  white-space: normal;
+}
+#opmLabSheetsOverlay .opm-ls-sec-hd {
+  gap: 7px;
+}
+#opmLabSheetsOverlay .opm-ls-res,
+#opmLabSheetsOverlay .opm-ls-exp-box {
+  min-width: 0;
+}
+#opmLabSheetsOverlay #opmLsTask:not([hidden]) {
+  position: sticky;
+  z-index: 19;
+  top: 76px;
+  inset-inline: auto;
+  bottom: auto;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  box-shadow: 0 5px 18px #17323a1c;
+}
+#opmLabSheetsOverlay #opmLsTask:not([hidden]) ~ .opm-ls-res {
+  padding-bottom: 0;
+}
+#opmLabSheetsOverlay .opm-ls-pager {
+  flex-wrap: wrap;
+}
+@media (max-width: 940px) {
+  #opmLabSheetsOverlay .opm-ls-head {
+    position: relative !important;
+  }
+  #opmLabSheetsOverlay #opmLsTask:not([hidden]) {
+    top: 6px;
+  }
+  #opmLabSheetsOverlay .opm-ls-exp-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-run-ctrl {
+    flex-wrap: wrap !important;
+  }
+}
+@media (max-width: 780px) {
+  dialog#opmLabSheetsOverlay.opm-ls-overlay {
+    width: calc(100vw - 26px);
+    max-height: 87vh;
+    max-height: 87dvh;
+    border-radius: 17px;
+  }
+  #opmLabSheetsOverlay .opm-ls-head {
+    padding: 12px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-head-r {
+    flex-wrap: nowrap !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-head-l {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #opmLabSheetsOverlay .opm-ls-head-l button {
+    font-size: 11px !important;
+    padding: 6px 8px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-main {
+    padding: 12px 10px !important;
+    gap: 9px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-card {
+    padding: 10px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-drop-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-drop .opm-ls-empty {
+    min-height: 0 !important;
+    padding: 9px 5px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-drop-art {
+    display: none !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-drop-top {
+    gap: 6px !important;
+    flex-wrap: wrap;
+  }
+  #opmLabSheetsOverlay .opm-ls-drop-top b {
+    font-size: 12px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-drop-top button {
+    font-size: 11px !important;
+    padding: 6px 10px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-date-box {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  #opmLabSheetsOverlay .ls-route {
+    gap: 5px !important;
+  }
+  #opmLabSheetsOverlay .ls-route span {
+    gap: 4px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-ico {
+    display: none !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-hint-bar {
+    font-size: 11px;
+  }
+}
+@media (max-width: 400px) {
+  #opmLabSheetsOverlay .opm-ls-head-l button {
+    font-size: 10px !important;
+    padding: 6px !important;
+  }
+  #opmLabSheetsOverlay .opm-ls-head-l {
+    gap: 5px !important;
+  }
+}

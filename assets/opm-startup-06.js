@@ -281,7 +281,7 @@ try {
       const buttons = document.querySelectorAll("#opmLabSheetsBtn, #qns9LabSheetsBtn");
       buttons.forEach(button => button.setAttribute("aria-busy", "true"));
       try {
-        await loadAsset("opm-lab-sheets.js?v=a02ae0cfd833", false, () => Boolean(window.OPMLabSheetsTool), labLoadFailures);
+        await loadAsset("opm-lab-sheets.js?v=f60dfa4aeef3", false, () => Boolean(window.OPMLabSheetsTool), labLoadFailures);
         if (user === currentUser() && request === labRequest) {
           if (labUser && labUser !== user) window.OPMLabSheetsTool.reset();
           labUser = user;

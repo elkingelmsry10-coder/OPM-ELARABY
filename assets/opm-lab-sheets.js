@@ -3,14 +3,28 @@
 (() => {
 const inWorker = typeof document === "undefined";
 const scriptURL = inWorker ? self.location?.href : document.currentScript.src;
+// A private window keeps SheetJS separate from the portal's own XLSX exporter.
+let libraryHost = self, libraryFrame;
+function localLibraryHost(){
+  if(!libraryFrame) {
+    libraryFrame=document.createElement("iframe");
+    libraryFrame.hidden=true;
+    libraryFrame.setAttribute("aria-hidden","true");
+    libraryFrame.title="معالجة جداول المعمل";
+    document.body.appendChild(libraryFrame);
+    libraryHost=libraryFrame.contentWindow;
+  }
+  return libraryHost;
+}
 const libs = {
-  reader: ["./sheetjs-reader.js?v=3d028df93ea5", () => self.XLSX?.read],
+  reader: ["./sheetjs-reader.js?v=3d028df93ea5", () => libraryHost.XLSX?.read],
   writer: ["./exceljs-browser.js?v=7e49da68588e", () => self.ExcelJS?.Workbook]
 };
 const loading = new Map();
-const yieldToPage = () => new Promise(resolve => setTimeout(resolve, 0));
+const yieldToPage = () => self.scheduler?.yield?.() || new Promise(resolve=>setTimeout(resolve,0));
 
 async function requireLibrary(kind) {
+  if(!inWorker&&kind==="reader")localLibraryHost();
   const [file, ready] = libs[kind];
   if (ready()) return;
   if (inWorker) {
@@ -18,7 +32,8 @@ async function requireLibrary(kind) {
   } else {
     if (!loading.has(kind)) {
       const job = new Promise((resolve, reject) => {
-        const node = document.createElement("script");
+        const target=kind==="reader"?libraryHost.document:document;
+        const node = target.createElement("script");
         const timer = setTimeout(() => finish(false), 120000);
         function finish(ok) {
           clearTimeout(timer);
@@ -29,7 +44,7 @@ async function requireLibrary(kind) {
         node.src = new URL(file, scriptURL).href;
         node.onload = () => finish(Boolean(ready()));
         node.onerror = () => finish(false);
-        document.head.append(node);
+        target.head.append(node);
       });
       loading.set(kind, job.finally(() => loading.delete(kind)));
     }
@@ -50,13 +65,13 @@ function decodeLabCsv(buffer) {
   }
 }
 
-function readLabWorkbook(buffer, name) {
+async function readLabWorkbook(buffer,name,checkOpen) {
   try {
     const bytes = new Uint8Array(buffer);
     const binaryExcel = (bytes[0] === 0x50 && bytes[1] === 0x4B) ||
       (bytes[0] === 0xD0 && bytes[1] === 0xCF);
     const isCsv = /\.csv$/i.test(name || "") && !binaryExcel;
-    const book = self.XLSX.read(isCsv ? decodeLabCsv(buffer) : buffer, {
+    const book = libraryHost.XLSX.read(isCsv ? decodeLabCsv(buffer) : (inWorker?buffer:new libraryHost.Uint8Array(buffer)), {
       type: isCsv ? "string" : "array",
       dense: true,
       raw: true,
@@ -64,6 +79,7 @@ function readLabWorkbook(buffer, name) {
       cellText: false
     });
     const sheets = [];
+    let scanned=0;
     for (const name of book.SheetNames) {
       const sheet = book.Sheets[name];
       if (!sheet) continue;
@@ -71,6 +87,7 @@ function readLabWorkbook(buffer, name) {
       if (Array.isArray(sheet)) {
         // Walk populated cells instead of expanding the workbook's formatted range.
         for (const index of Object.keys(sheet)) {
+          if(!inWorker && ++scanned%512===0){await yieldToPage();checkOpen();}
           const cells = sheet[index];
           if (!Array.isArray(cells)) continue;
           const row = [];
@@ -82,7 +99,7 @@ function readLabWorkbook(buffer, name) {
         }
       } else {
         // Preserve formats for which SheetJS does not provide a dense sheet.
-        for (const row of self.XLSX.utils.sheet_to_json(sheet, {header: 1, blankrows: false, raw: true})) {
+        for (const row of libraryHost.XLSX.utils.sheet_to_json(sheet, {header: 1, blankrows: false, raw: true})) {
           matrix.push(row);
         }
       }
@@ -383,7 +400,9 @@ async function processSheets({
     i = [],
     r = e => originalColumns.reduce((t, n) => t + (e[n] ? 1 : 0), 0);
   const nationalIdsBySap = new Map();
+  let pass=0;
   for (const row of o) {
+    if(!inWorker && ++pass%768===0){await yieldToPage();checkOpen();}
     if (!row["رقم الساب"] || !looksLikeNationalId(row["الرقم القومي"])) continue;
     const sapKey = row.__lab + "|" + normalizeText(row["رقم الساب"], false);
     const nid = row["الرقم القومي"];
@@ -391,6 +410,7 @@ async function processSheets({
     else if (nationalIdsBySap.get(sapKey) !== nid) nationalIdsBySap.set(sapKey, "");
   }
   for (const e of o) {
+    if(!inWorker && ++pass%512===0){await yieldToPage();checkOpen();}
     const sap = normalizeText(e["رقم الساب"], false);
     const validNid = looksLikeNationalId(e["الرقم القومي"]) ? e["الرقم القومي"] : "";
     const nationalId = validNid || (sap && nationalIdsBySap.get(e.__lab + "|" + sap));
@@ -442,6 +462,7 @@ async function processSheets({
   }
   const d = new Map();
   for (const e of a.values()) {
+    if(!inWorker && ++pass%768===0){await yieldToPage();checkOpen();}
     const t = normalizeText(e["رقم الساب"], !1) || normalizeText(e["الرقم القومي"], !1) || normalizeText(e["الاسم"]);
     t && (d.has(t) && d.get(t).__lab !== e.__lab ? i.push({
       type: "cross_lab",
@@ -887,12 +908,12 @@ function readFileBytes(file) {
 function createLabEngine() {
   const workbooks = new Map();
   let closed = false, dataset, search;
-  // Only the worker owns the workbook and result arrays. Never clone them to the page.
+  // Keep the workbook and result arrays in the active engine. Return only the requested page.
   function release() { dataset = search = null; }
   function mergedRow(row,i,lab) {
     return {...row,"م":i+1,"اسم المعمل":lab==="borg"?"معمل البرج":lab==="mokhtabar"?"معمل المختبر":row["اسم المعمل"]};
   }
-  function preview({view,query,forceLab,page}) {
+  async function preview({view,query,forceLab,page}) {
     if (!dataset) throw Error("missing");
     const rows = {orig:dataset.origAll,merged:dataset.labMerged,borg:dataset.labBorg,mokh:dataset.labMokh}[view];
     const columns = view==="orig"?originalColumns:printColumns;
@@ -901,6 +922,7 @@ function createLabEngine() {
     if (search?.key!==key) {
       const indices=[];
       if(query) for(let i=0;i<rows.length;i++){
+        if(!inWorker && i%512===0){await yieldToPage();checkOpen();}
         const row=rowAt(i);
         if(columns.some(c=>normalizeText(row[c]??"").includes(query)))indices.push(i);
       }
@@ -929,7 +951,8 @@ function createLabEngine() {
         await requireLibrary("reader");
         const bytes = payload.buffer || await readFileBytes(payload.file);
         checkOpen();
-        const {sheets, error} = readLabWorkbook(bytes, payload.name);
+        const {sheets,error}=await readLabWorkbook(bytes,payload.name,checkOpen);
+        checkOpen();
         if (error || !sheets.some(sheet => sheet.matrix.length > 1)) throw Error(error || "empty");
         workbooks.set(payload.fileId, sheets);
         return {sheetCount:sheets.length};
@@ -957,7 +980,7 @@ function createLabEngine() {
         }
         const bytes = await exportSheets(payload, checkOpen);
         checkOpen();
-        return bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+        return ArrayBuffer.isView(bytes) ? bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength) : bytes;
       }
       throw Error("operation");
     },
@@ -1002,6 +1025,11 @@ if (inWorker) {
       diagnostics: []
     };
   let engine;
+  let runLocal=location.protocol==="file:" || typeof Worker!=="function";
+  function labDeviceMode(){
+    const overlay=byId("opmLabSheetsOverlay");
+    if(overlay)overlay.dataset.processing=runLocal?"local":"worker";
+  }
   let generation = 0;
   let queuedJob = Promise.resolve();
   let queuedImport = Promise.resolve();
@@ -1015,7 +1043,7 @@ if (inWorker) {
     writer: "تعذّر تحميل مكتبة تصدير Excel من الموقع",
     timeout: "العملية استغرقت وقتًا أطول من المتوقع",
     missing:"انتهت جلسة المعالجة. أعد تجهيز الشيتات.",
-    worker: "تعذّرت المعالجة في الخلفية. أعد المحاولة من متصفح حديث."
+    worker: "تعذّرت قراءة الملف. أعد اختياره من جهازك."
   };
 
   function workerEngine() {
@@ -1046,7 +1074,7 @@ if (inWorker) {
             broken=true;
             worker.terminate();
             settle(operation==="ready"?"worker":"timeout");
-          },operation==="ready"?10000:operation==="export"?300000:120000);
+          },operation==="ready"?3500:operation==="export"?300000:120000);
           pending = {id, timer, resolve, reject};
           try { worker.postMessage({id, operation, payload}); }
           catch { settle("worker"); }
@@ -1061,27 +1089,58 @@ if (inWorker) {
     engine = null;
   }
 
-  async function withEngine(owner, selection, task) {
-    assertCurrent(owner, selection);
-    try {
-      if (!engine) {
-        generation++;
-        try {engine=workerEngine();}catch {throw Error("worker");}
-        await engine.execute("ready");
-        assertCurrent(owner, selection);
-      }
-      return await task(engine);
-    } catch (error) {
-      assertCurrent(owner, selection);
-      if(["worker","timeout","missing"].includes(error.message)) {
-        stopEngine();
-        if(state.processed){
-          invalidateResults();
-          updateUploadState();
-          showStatus(importMessages[error.message],true,true);
+  async function rebuildDataset(runtime,owner,selection){
+    const files=state.files.slice();
+    for (const file of files){
+      if(file.file && file.generation!==generation)await loadWorkbook(runtime,file,owner,selection);
+    }
+    assertCurrent(owner,selection);
+    const restored=await runtime.execute("process",{
+      files:files.map(({id,name,lab,sheets})=>({id,name,lab,sheets})),
+      dateIso:state.dateIso,site:state.site,colMap:{...state.colMap},paged:true
+    });
+    assertCurrent(owner,selection);
+    if(["labMerged","origAll","labBorg","labMokh","alerts"].some(k=>restored[k].length!==state[k].length))throw Error("missing");
+  }
+  async function withEngine(owner,selection,task){
+    assertCurrent(owner,selection);
+    while(true){
+      try{
+        if(!engine){
+          generation++;
+          labDeviceMode();
+          if(runLocal)engine=createLabEngine();
+          else try{engine=workerEngine();}catch{throw Error("worker");}
+          await engine.execute("ready");
+          assertCurrent(owner,selection);
+          if(state.processed)await rebuildDataset(engine,owner,selection);
         }
+        const result=await task(engine);
+        assertCurrent(owner,selection);
+        return result;
+      }catch(error){
+        assertCurrent(owner,selection);
+        // Unsupported worker, blocked worker library or a failed File clone.
+        // Retry exactly once using local File references. Do not rerun timeouts
+        // or an invalid workbook as a second large synchronous parse.
+        if(!runLocal && ["worker","reader","writer","missing"].includes(error.message)){
+          stopEngine();
+          runLocal=true;
+          labDeviceMode();
+          await yieldToPage();
+          assertCurrent(owner,selection);
+          continue;
+        }
+        if(["worker","timeout","missing"].includes(error.message)){
+          stopEngine();
+          if(state.processed){
+            invalidateResults();
+            updateUploadState();
+            showStatus(importMessages[error.message],true,true);
+          }
+        }
+        throw error;
       }
-      throw error;
     }
   }
 
@@ -1555,6 +1614,9 @@ if (inWorker) {
   }
   function bindLabPaging() {
     byId("opmLsCancel").onclick=cancelOperation;
+    byId("opmLabSheetsOverlay").addEventListener("keydown",ev=>{
+      if(ev.key==="Escape"){ev.preventDefault();closeTool();}
+    });
     byId("opmLsResultsPrev").onclick = () => {
       resultPage--;
       void paintTable();
@@ -1598,7 +1660,7 @@ if (inWorker) {
       <div class="opm-ls-shell">
         <header class="opm-ls-head">
           <div class="opm-ls-head-r">
-            <button type="button" id="opmLsCloseBtn" class="opm-ls-back">→ العودة للموقع</button>
+            <button type="button" id="opmLsCloseBtn" class="opm-ls-back" aria-label="إغلاق أداة التجميع" title="إغلاق">×</button>
             <div class="opm-ls-title">
               <span class="opm-ls-ico">${labIcon}</span>
               <div>
@@ -1783,17 +1845,21 @@ if (inWorker) {
       }), byId("opmLsExpOrig").addEventListener("click", () => downloadWorkbook("orig")), byId("opmLsExpBoth").addEventListener("click", () => downloadWorkbook("both")), byId("opmLsExpBorg").addEventListener("click", () => downloadWorkbook("borg")), byId("opmLsExpMokh").addEventListener("click", () => downloadWorkbook("mokh")), e;
     }();
     syncSite();
-    if (e.hidden) e.returnFocus = active;
+    if (e.hidden){ e.returnFocus = active; e.scrollTop=0; }
     e.hidden = false;
-    if (!e.open) e.showModal();
+    if (!e.open) {
+      if(typeof e.showModal==="function")e.showModal();
+      else { e.setAttribute("open","");e.setAttribute("role","dialog");e.setAttribute("aria-modal","true"); }
+    }
+    labDeviceMode();
     document.body.classList.add("opm-ls-open");
     updateUploadState();
-    byId("opmLsCloseBtn").focus();
+    byId("opmLsCloseBtn").focus({preventScroll:true});
   }
   function closeTool() {
     const overlay = byId("opmLabSheetsOverlay");
     if (!overlay || overlay.hidden) return;
-    overlay.close();
+    if(typeof overlay.close==="function")overlay.close();else overlay.removeAttribute("open");
     overlay.hidden = true;
     document.body.classList.remove("opm-ls-open");
     overlay.returnFocus?.focus();

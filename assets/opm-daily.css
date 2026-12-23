@@ -116,9 +116,6 @@ html[data-theme="dark"] #opmDailyReview {
   align-items: center;
   gap: 8px;
 }
-#opmDailyReview .dr-tools {
-  margin-bottom: 14px;
-}
 #opmDailyReview .dr-tabs {
   background: var(--dr-panel);
   border: 1px solid var(--dr-edge);
@@ -132,120 +129,6 @@ html[data-theme="dark"] #opmDailyReview {
   color: var(--dr-focus);
   box-shadow: 0 2px 6px #0a253414;
 }
-#opmDailyReview .dr-refresh {
-  font-size: 12px;
-  color: var(--dr-dim);
-}
-#opmDailyReview .dr-refresh button {
-  color: var(--dr-focus);
-  border: 1px solid var(--dr-edge);
-  padding: 4px 10px;
-}
-#opmDailyReview .dr-refresh svg {
-  width: 15px;
-}
-#opmDailyReview .dr-hero {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: 1.45fr 1fr 0.68fr 0.68fr;
-  align-items: center;
-  background:
-    radial-gradient(ellipse at 100% 105%, #0d716b77, transparent 68%),
-    linear-gradient(115deg, #102e43, #0a454c);
-  border: 1px solid #35908542;
-  border-radius: 19px;
-  padding: 21px 25px;
-  color: white;
-  overflow: hidden;
-  box-shadow: 0 7px 18px -10px #052f3d66;
-}
-#opmDailyReview .dr-hero:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.13;
-  background: repeating-radial-gradient(
-    ellipse 57% 180% at 95% 190%,
-    transparent 0 17px,
-    #8cebdd 18px,
-    transparent 19px 25px
-  );
-  mask-image: linear-gradient(90deg, transparent 29%, #000 74%);
-}
-#opmDailyReview .dr-hero h2 {
-  font-size: clamp(18px, 2.2cqw, 26px) !important;
-  color: #fff !important;
-  margin: 3px 0 4px;
-  font-weight: 850;
-}
-#opmDailyReview .dr-intro > span,
-#opmDailyReview .dr-stat span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #9df3dd;
-  font-size: 13px;
-}
-#opmDailyReview .dr-intro > div {
-  color: #d9efef;
-  font-size: 12px;
-}
-#opmDailyReview .dr-intro > div span {
-  padding-inline: 4px;
-}
-#opmDailyReview .dr-hero > div:not(:first-child) {
-  padding-inline: clamp(12px, 2.4cqw, 34px) 6px;
-  border-inline-start: 1px solid #abdce03d;
-}
-#opmDailyReview .dr-rate {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-#opmDailyReview .dr-rate strong {
-  font-size: 15px;
-  color: white;
-}
-#opmDailyReview .dr-ring {
-  width: 77px;
-  aspect-ratio: 1;
-  border-radius: 100%;
-  flex: none;
-  padding: 7px;
-  background: conic-gradient(#48e7bb var(--arc), #ffffff29 0);
-}
-#opmDailyReview .dr-ring b {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  border-radius: 100%;
-  background: #103d48;
-  color: #fff;
-  font: 750 19px Arial;
-}
-#opmDailyReview .dr-hero small {
-  color: #d6e9ed;
-  font-size: 12px;
-  display: block;
-}
-#opmDailyReview .dr-stat b {
-  color: #fff;
-  font: 700 31px/1.3 Arial;
-  display: inline-block;
-  padding-top: 6px;
-}
-#opmDailyReview .dr-stat small {
-  display: inline-block;
-  margin-inline-start: 7px;
-}
-#opmDailyReview .dr-stat-less span {
-  color: #ffb8ba;
-}
-#opmDailyReview .dr-stat-more span {
-  color: #ffdc98;
-}
 #opmDailyReview .dr-alert {
   padding: 9px 14px;
   background: var(--dr-high);
@@ -257,7 +140,7 @@ html[data-theme="dark"] #opmDailyReview {
 #opmDailyReview .dr-main {
   display: grid;
   gap: 14px;
-  grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr);
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
   margin-top: 14px;
 }
 #opmDailyReview .dr-card {
@@ -265,7 +148,7 @@ html[data-theme="dark"] #opmDailyReview {
   background: var(--dr-bg);
   border: 1px solid var(--dr-edge);
   border-radius: 17px;
-  box-shadow: 0 3px 11px #102d3906;
+  box-shadow: 0 3px 11px #102d3909;
   overflow: hidden;
 }
 #opmDailyReview .dr-card > header {
@@ -296,7 +179,7 @@ html[data-theme="dark"] #opmDailyReview {
 }
 #opmDailyReview .dr-grid {
   display: grid;
-  grid-template-columns: 140px minmax(65px, 1fr) 62px 62px 89px;
+  grid-template-columns: minmax(0, 1fr) 15% 15% 22%;
   gap: 8px;
   align-items: center;
   padding: 7px 16px;
@@ -329,22 +212,17 @@ html[data-theme="dark"] #opmDailyReview {
   background: var(--dr-panel);
   font-weight: 850;
 }
-#opmDailyReview .dr-pair {
-  display: grid;
-  gap: 4px;
-}
-#opmDailyReview :is(.dr-pair, .dr-track) > i {
+#opmDailyReview .dr-track > i {
   background: color-mix(in srgb, var(--dr-dim) 10%, transparent);
   height: 8px;
   border-radius: 5px;
 }
-#opmDailyReview :is(.dr-pair, .dr-track) > i > b {
+#opmDailyReview .dr-track > i > b {
   display: block;
   background: var(--dr-actual);
   height: 100%;
   border-radius: 5px;
 }
-#opmDailyReview .dr-pair > i + i > b,
 #opmDailyReview .dr-logged > i > b {
   background: var(--dr-log);
 }
@@ -653,86 +531,7 @@ html[data-theme="dark"] #opmDailyReview {
   color: var(--brand);
   white-space: nowrap;
 }
-@container (max-width:980px) {
-  #opmDailyReview .dr-main {
-    grid-template-columns: 1fr;
-  }
-  #opmDailyReview .dr-hero {
-    grid-template-columns: 1.2fr 1fr;
-    gap: 16px 0;
-  }
-  #opmDailyReview .dr-hero .dr-stat-less {
-    padding-inline-start: 0 !important;
-    border: 0 !important;
-  }
-  #opmDailyReview .dr-distribution {
-    flex-direction: row;
-  }
-  #opmDailyReview .dr-area {
-    flex: 1;
-  }
-}
 @container (max-width:620px) {
-  #opmDailyReview .dr-hero {
-    padding: 16px;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  #opmDailyReview .dr-hero :is(.dr-intro, .dr-rate) {
-    grid-column: 1/-1;
-  }
-  #opmDailyReview .dr-hero .dr-rate {
-    padding: 0 !important;
-    border: 0 !important;
-  }
-  #opmDailyReview .dr-ring {
-    width: 57px;
-    padding: 5px;
-  }
-  #opmDailyReview .dr-ring b {
-    font-size: 15px;
-  }
-  #opmDailyReview .dr-stat b {
-    font-size: 24px;
-  }
-  #opmDailyReview .dr-tabs {
-    width: 100%;
-  }
-  #opmDailyReview .dr-tabs button {
-    flex: 1;
-    white-space: nowrap;
-    font-size: 12px;
-    padding: 6px 3px;
-  }
-  #opmDailyReview .dr-refresh {
-    width: 100%;
-    justify-content: space-between;
-  }
-  #opmDailyReview .dr-grid {
-    grid-template-columns: minmax(74px, 1fr) 48px 48px 80px;
-    gap: 4px;
-    padding: 7px 9px;
-    font-size: 11px;
-  }
-  #opmDailyReview .dr-grid > :nth-child(2) {
-    display: none;
-  }
-  #opmDailyReview .dr-item > b {
-    font-size: 14px;
-  }
-  #opmDailyReview .dr-item {
-    position: relative;
-    padding-bottom: 14px;
-  }
-  #opmDailyReview .dr-item .dr-pair {
-    display: grid;
-    position: absolute;
-    inset: auto 9px 4px;
-    gap: 2px;
-  }
-  #opmDailyReview .dr-pair i {
-    height: 3px;
-  }
   #opmDailyReview .dr-item .dr-pill {
     font-size: 10.5px;
     padding-inline: 4px;
@@ -814,33 +613,6 @@ html[data-theme="dark"] #opmDailyReview {
 #opmDailyReview .dr-count {
   white-space: nowrap;
 }
-#opmDailyReview .dr-hero .dr-intro bdi {
-  white-space: nowrap;
-}
-#opmDailyReview .dr-days select {
-  min-width: 127px;
-}
-#opmDailyReview #drPerson {
-  min-width: 175px;
-}
-#opmDailyReview .dr-plot span {
-  min-height: 0;
-}
-#opmDailyReview .dr-detail:has(.dr-plot) .dr-area {
-  padding: 8px 0;
-}
-#opmDailyReview .dr-detail:has(.dr-plot) .dr-distribution {
-  gap: 4px;
-}
-#opmDailyReview .dr-detail:has(.dr-plot) .dr-track {
-  margin-top: 5px;
-}
-#opmDailyReview .dr-detail:has(.dr-plot) .dr-track i {
-  height: 8px;
-}
-#opmDailyReview .dr-detail:has(.dr-plot) .dr-area strong {
-  font-size: 14px;
-}
 #opmDailyReview .dr-persons .dr-scroll {
   max-height: none;
 }
@@ -855,12 +627,6 @@ html[data-theme="dark"] #opmDailyReview {
   #opmDailyReview .dr-item .dr-pill {
     white-space: normal;
     line-height: 1.5;
-  }
-  #opmDailyReview .dr-hero .dr-intro bdi {
-    display: block;
-  }
-  #opmDailyReview .dr-hero .dr-intro > div > span {
-    display: none;
   }
   #opmDailyReview .dr-card h3 {
     font-size: 14px !important;
@@ -1009,160 +775,6 @@ html[data-theme="dark"] #opmDailyReview {
   padding: 8px 17px;
   border-top: 1px solid var(--dr-edge);
 }
-#opmDailyReview .dr-person-board {
-  padding: 0 17px 16px;
-}
-#opmDailyReview .dr-day-totals {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  border: 1px solid var(--dr-edge);
-  background: var(--dr-panel);
-  border-radius: 14px;
-  padding: 5px;
-  gap: 4px;
-}
-#opmDailyReview .dr-day-totals button {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 2px;
-  gap: 0;
-  line-height: 1.45;
-  justify-content: flex-start;
-  font-size: 12px;
-  color: var(--dr-dim);
-}
-#opmDailyReview .dr-day-totals button strong {
-  font-size: 21px;
-  color: var(--dr-ink);
-}
-#opmDailyReview .dr-day-totals button:is([aria-pressed="true"], :hover) {
-  background: var(--dr-bg);
-  box-shadow: 0 2px 6px #132f4612;
-  color: var(--dr-focus);
-}
-#opmDailyReview .dr-day-totals button[aria-pressed="true"] strong {
-  color: var(--dr-focus);
-}
-#opmDailyReview .dr-caption {
-  margin: 10px 2px 14px;
-}
-#opmDailyReview .dr-members {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-}
-#opmDailyReview .dr-member {
-  --accent: var(--dr-actual);
-  --tint: var(--dr-soft);
-  --fg: var(--dr-focus);
-  border-radius: 15px;
-  border: 1px solid var(--dr-edge);
-  background: var(--dr-bg);
-  overflow: hidden;
-  min-width: 0;
-  box-shadow: 0 3px 7px #0b3a4b06;
-}
-#opmDailyReview .dr-member.dr-b {
-  --accent: var(--dr-log);
-  --tint: var(--dr-glow);
-  --fg: var(--dr-log);
-}
-#opmDailyReview .dr-profile {
-  width: 100%;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  padding: 12px 14px;
-  gap: 10px;
-  text-align: right;
-  border-bottom: 1px solid var(--dr-edge);
-  border-radius: 0;
-  background: linear-gradient(105deg, var(--dr-bg) 20%, var(--tint));
-}
-#opmDailyReview .dr-profile .dr-avatar {
-  display: grid;
-  place-items: center;
-  background: var(--dr-bg);
-  border: 1px solid var(--dr-edge);
-  width: 41px;
-  height: 41px;
-  border-radius: 14px;
-  color: var(--fg);
-  font-size: 20px;
-  font-weight: 900;
-}
-#opmDailyReview .dr-profile strong {
-  font-size: 14px;
-  font-weight: 850;
-  line-height: 1.55;
-}
-#opmDailyReview .dr-profile small {
-  display: block;
-  color: var(--dr-dim);
-  font-weight: 650;
-}
-#opmDailyReview .dr-profile svg {
-  color: var(--fg);
-  width: 16px;
-}
-#opmDailyReview .dr-profile:hover {
-  background: var(--tint);
-}
-#opmDailyReview .dr-lines {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  padding: 12px 15px 16px;
-  min-height: 75px;
-}
-#opmDailyReview .dr-contribution > div:first-child {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 750;
-  margin-bottom: 4px;
-  line-height: 1.2;
-}
-#opmDailyReview .dr-contribution strong {
-  margin-inline-start: auto;
-  font-size: 17px;
-}
-#opmDailyReview .dr-contribution.selected strong {
-  color: var(--fg);
-}
-#opmDailyReview .dr-share {
-  height: 5px;
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--dr-panel);
-}
-#opmDailyReview .dr-share i {
-  display: block;
-  height: 100%;
-  border-radius: 5px;
-  background: var(--accent);
-}
-#opmDailyReview .dr-split {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--dr-dim);
-}
-#opmDailyReview .dr-contribution .dr-joint {
-  color: var(--dr-focus);
-  padding: 4px 7px;
-  background: var(--dr-soft);
-  border-radius: 6px;
-  font-size: 11px;
-}
-#opmDailyReview .dr-quiet {
-  margin: 14px 0 0;
-  justify-content: flex-start;
-  gap: 6px;
-}
 #opmDailyReview .dr-quiet button {
   border-radius: 16px;
   background: var(--dr-panel);
@@ -1190,9 +802,6 @@ html[data-theme="dark"] #opmDailyReview {
 }
 #opmDailyReview .dr-history + .dr-members {
   grid-template-columns: 1fr;
-}
-#opmDailyReview .dr-history + .dr-members .dr-lines {
-  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
 }
 #opmDailyReview .dr-sequence {
   display: flex;
@@ -1222,50 +831,850 @@ html[data-theme="dark"] #opmDailyReview {
   background: var(--dr-soft);
   color: var(--dr-focus);
 }
-#opmDailyReview .dr-refresh {
+
+#opmReportNav[hidden],
+#opmReportNav [hidden],
+#dailyRegionalOperationsPanel > #opmDailyReview[hidden] {
+  display: none !important;
+}
+#dailyRegionalOperationsPanel #opmReportNav {
+  --nav-ink: #123f46;
+  --nav-soft: #ecf3f2;
+  --nav-accent: #086c5f;
+  --nav-line: #dfeae7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 1px 0 11px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--nav-line);
+  font: 700 13px/1.5 var(--font, "Cairo", sans-serif);
+  color: var(--nav-ink);
+  width: 100%;
+}
+html[data-theme="dark"] #dailyRegionalOperationsPanel #opmReportNav {
+  --nav-ink: #cbe8e9;
+  --nav-soft: #152f3b;
+  --nav-accent: #08796c;
+  --nav-line: #24424e;
+}
+#opmReportNav :is(.dr-modes, .dr-actions) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+#opmReportNav .dr-modes {
+  padding: 4px;
+  background: var(--nav-soft);
+  border-radius: 13px;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+}
+#opmReportNav svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 1.9;
+  flex: none;
+}
+#dailyRegionalOperationsPanel #opmReportNav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 6px 13px;
+  cursor: pointer;
+  transform: none;
+  transition:
+    color 0.16s ease,
+    background 0.16s ease;
+  white-space: nowrap;
+}
+#dailyRegionalOperationsPanel #opmReportNav [data-mode] {
+  width: 174px;
+  font-size: 14px;
+  font-weight: 800;
+}
+#opmReportNav .dr-modes:before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: calc(50% - 7px);
+  border-radius: 10px;
+  background: var(--nav-accent);
+  box-shadow: 0 2px 5px #04443f25;
+  z-index: -1;
+  transition: transform 0.19s ease-out;
+}
+#opmReportNav[data-view="compare"] .dr-modes:before {
+  transform: translateX(calc(-100% - 6px));
+}
+#dailyRegionalOperationsPanel #opmReportNav [aria-pressed="true"] {
+  color: white;
+}
+#dailyRegionalOperationsPanel #opmReportNav .dr-actions button {
+  border: 1px solid var(--nav-line);
+  font-size: 12px;
+  min-height: 33px;
+  padding: 5px 11px;
+}
+#dailyRegionalOperationsPanel #opmReportNav .dr-actions button:hover {
+  background: var(--nav-soft);
+}
+#opmReportNav .dr-actions small {
+  font-size: 11px;
+  margin-inline-end: 6px;
+  opacity: 0.82;
+}
+#opmReportNav .dr-actions svg {
+  width: 16px;
+  height: 16px;
+}
+#opmDailyReview .dr-hero {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 14px;
+  min-width: 0;
+}
+#opmDailyReview .dr-score {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(118deg, #102f40, #075d58);
+  border-radius: 18px;
+  padding: 19px 22px;
+  color: #fff;
+}
+#opmDailyReview .dr-score:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.19;
+  background: repeating-radial-gradient(
+    ellipse 82% 122% at 5% 155%,
+    transparent 0 12px,
+    #69dfd2 13px,
+    transparent 14px 18px
+  );
+  mask-image: linear-gradient(35deg, #000, transparent 62%);
+  z-index: -1;
+}
+#opmDailyReview .dr-ring {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  width: 90px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(#5ee6c7 var(--arc), #d9fffc33 0);
+  font: 700 24px/1 Arial;
+}
+#opmDailyReview .dr-ring:before {
+  content: "";
+  background: #0a494b;
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  z-index: -1;
+}
+#opmDailyReview .dr-score strong {
+  display: block;
+  line-height: 1.3;
+  font-size: 21px;
+  font-weight: 850;
+}
+#opmDailyReview .dr-score span {
+  display: block;
+  color: #a4f6e8;
+  margin: 6px 0 3px;
+  font-size: 13px;
+}
+#opmDailyReview .dr-score small {
+  color: #deefef;
+  line-height: 1.55;
+  font-size: 11px;
+  font-weight: 550;
+}
+#opmDailyReview .dr-kpi {
+  --accent: var(--dr-bad);
+  --tint: var(--dr-low);
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 18px;
+  padding: 15px 19px;
+  color: var(--dr-ink);
+  background: var(--dr-bg);
+  border: 1px solid var(--dr-edge);
+  text-align: right;
+  opacity: 1;
+  min-width: 0;
+}
+#opmDailyReview .dr-kpi-more {
+  --accent: var(--dr-warn);
+  --tint: var(--dr-high);
+}
+#opmDailyReview .dr-kpi:enabled:hover {
+  border-color: var(--accent);
+}
+#opmDailyReview .dr-kpi-title,
+#opmDailyReview .dr-kpi-fig {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  line-height: 1.3;
+  font-size: 14px;
+  font-weight: 800;
+}
+#opmDailyReview .dr-kpi-title i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--accent);
+}
+#opmDailyReview .dr-kpi-title > svg {
+  margin-inline-start: auto;
+  color: var(--dr-dim);
+  width: 16px;
+}
+#opmDailyReview .dr-kpi-fig b {
+  color: var(--accent);
+  font: 700 32px/1.22 Arial;
+}
+#opmDailyReview .dr-kpi-foot,
+#opmDailyReview .dr-kpi-fig small {
+  font-weight: 650;
+  color: var(--dr-dim);
+  font-size: 12px;
+}
+#opmDailyReview .dr-kpi-foot b {
+  margin-inline-start: 8px;
+  color: var(--dr-ink);
+  font-size: 13px;
+}
+#opmDailyReview .dr-activity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 750;
+}
+#opmDailyReview .dr-activity i {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 9px;
+  color: var(--dr-dim);
+  background: var(--dr-panel);
+  flex: none;
+}
+#opmDailyReview .dr-activity svg {
+  width: 17px;
+  height: 17px;
+}
+#opmDailyReview .dr-item[aria-pressed="true"] .dr-activity i {
+  background: var(--dr-focus);
+  color: var(--dr-bg);
+}
+#opmDailyReview .dr-comp header small {
+  color: var(--dr-dim);
+  font-size: 12px;
+}
+#opmDailyReview .dr-grid .dr-pill {
+  max-width: 100%;
+  justify-self: center;
+  min-width: 80px;
+  white-space: normal;
+}
+#opmDailyReview .dr-item > b {
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+}
+#opmDailyReview .dr-focusday,
+#opmDailyReview .dr-breakout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--dr-dim);
+  margin: 0 16px;
+  background: var(--dr-panel);
+  padding: 9px 14px;
+  border-radius: 12px;
+}
+#opmDailyReview .dr-focusday strong {
+  font-size: 16px;
+  margin-inline-start: 4px;
+  color: var(--dr-ink);
+}
+#opmDailyReview .dr-focusday bdi {
+  color: var(--dr-focus);
+}
+#opmDailyReview .dr-breakout {
+  justify-content: flex-start;
+  gap: 15px;
+  font-size: 12px;
+  color: var(--dr-focus);
+  background: var(--dr-soft);
+  margin-top: 6px;
+}
+#opmDailyReview .dr-plot {
+  height: 170px;
+  padding-inline: 3px;
+  margin: 0 12px 12px;
+  background: repeating-linear-gradient(to top, transparent 0 36px, var(--dr-edge) 36px 37px) 0 -24px;
+}
+#opmDailyReview .dr-plot button {
+  min-width: 0;
+  justify-content: flex-end;
+}
+#opmDailyReview .dr-plot button span {
+  flex: 1 1 0;
+  min-height: 0;
+}
+#opmDailyReview .dr-plot b {
+  font-size: 11px;
+}
+#opmDailyReview .dr-plot button[aria-pressed="true"] small {
+  font-weight: 900;
+  color: var(--dr-focus);
+}
+#opmDailyReview .dr-distribution {
+  gap: 6px;
+  margin-block: 10px;
+}
+#opmDailyReview .dr-area {
+  padding: 8px 0;
+}
+#opmDailyReview .dr-area:first-child {
+  border-top: 0;
+}
+#opmDailyReview .is-trend .dr-distribution {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  align-items: center;
+  gap: 18px;
+}
+#opmDailyReview .is-trend .dr-area {
+  border: 0;
+  min-width: 0;
+}
+#opmDailyReview .is-trend .dr-track {
+  grid-template-columns: 44px minmax(0, 1fr) minmax(24px, auto);
+  gap: 7px;
+  margin-top: 4px;
+}
+#opmDailyReview .dr-detail .dr-foot {
+  margin-top: auto;
+  background: var(--dr-bg);
+}
+#opmDailyReview .dr-area strong {
+  font-size: 14px;
+}
+#opmDailyReview .dr-filters {
+  padding: 0 16px 9px;
+  display: flex;
+  gap: 6px;
+}
+#opmDailyReview .dr-filters [aria-pressed="true"] {
+  background: var(--dr-soft);
+  color: var(--dr-focus);
+}
+#opmDailyReview .dr-empty {
+  padding: 14px 20px;
+  color: var(--dr-dim);
+}
+#opmDailyReview .dr-notes {
+  padding: 12px 18px;
+  border-top: 1px solid var(--dr-edge);
+}
+#opmDailyReview .dr-audit {
+  scroll-margin-top: 70px;
+}
+#opmDailyReview .dr-layout label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#opmDailyReview #drSort {
+  background: var(--dr-panel);
+  color: var(--dr-ink);
+  border: 1px solid var(--dr-edge);
+  padding: 5px 10px;
+  border-radius: 10px;
+}
+#opmDailyReview .dr-person-board {
+  padding: 0 16px 16px;
+}
+#opmDailyReview .dr-members {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+#opmDailyReview .dr-members.one {
+  grid-template-columns: 1fr;
+}
+#opmDailyReview .dr-unit {
+  border-radius: 14px;
+  border: 1px solid var(--dr-edge);
+  align-self: start;
+  min-width: 0;
+  overflow: hidden;
+  --unit: var(--dr-actual);
+  --wash: var(--dr-soft);
+}
+#opmDailyReview .dr-unit.dr-b {
+  --unit: var(--dr-log);
+  --wash: var(--dr-glow);
+}
+#opmDailyReview .dr-unit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--wash);
+  padding: 10px 15px;
+  gap: 7px;
   flex-wrap: wrap;
 }
-@container (max-width:850px) {
-  #opmDailyReview .dr-members {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+#opmDailyReview .dr-unit-head h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin: 0;
+  font-weight: 840;
+  color: var(--dr-ink);
+}
+#opmDailyReview .dr-unit-head i {
+  width: 8px;
+  height: 8px;
+  background: var(--unit);
+  border-radius: 50%;
+}
+#opmDailyReview .dr-unit-head span {
+  font-size: 12px;
+  color: var(--dr-dim);
+}
+#opmDailyReview .dr-unit-head span b {
+  font-size: 16px;
+  margin-inline-start: 6px;
+  color: var(--dr-ink);
+}
+#opmDailyReview button.dr-profile {
+  width: 100%;
+  min-height: 59px;
+  padding: 10px 14px;
+  display: grid;
+  grid-template-columns: auto minmax(90px, 1fr) minmax(0, 1.8fr) auto;
+  gap: 9px;
+  border-radius: 0;
+  text-align: right;
+}
+#opmDailyReview .dr-member + .dr-member {
+  border-top: 1px solid var(--dr-edge);
+}
+#opmDailyReview .dr-avatar {
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--dr-edge);
+  border-radius: 50%;
+  background: var(--wash);
+  font-size: 13px;
+  font-weight: 850;
+}
+#opmDailyReview .dr-profile strong {
+  color: var(--dr-ink);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.6;
+}
+#opmDailyReview .dr-profile > svg {
+  width: 14px;
+  color: var(--dr-dim);
+}
+#opmDailyReview .dr-entries {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#opmDailyReview .dr-entry {
+  background: var(--dr-panel);
+  border-radius: 7px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dr-dim);
+  flex-wrap: wrap;
+}
+#opmDailyReview .dr-entry.chosen {
+  background: var(--wash);
+  color: var(--dr-ink);
+}
+#opmDailyReview .dr-entry b {
+  font-size: 14px;
+  font-weight: 850;
+  color: var(--dr-ink);
+}
+#opmDailyReview .dr-entry em {
+  font-style: normal;
+  color: var(--dr-focus);
+}
+#opmDailyReview .dr-quiet {
+  justify-content: flex-start;
+  border-top: 1px solid var(--dr-edge);
+  padding: 12px;
+  gap: 5px;
+}
+#opmDailyReview .dr-quiet small {
+  font-size: 11px;
+}
+#opmDailyReview .dr-personbar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 9px;
+  background: var(--dr-edge);
+}
+#opmDailyReview .dr-personbar i {
+  display: block;
+  height: 100%;
+  background: var(--unit);
+  border-radius: inherit;
+}
+#opmDailyReview .single .dr-profile {
+  grid-template-columns: auto 1fr auto;
+}
+#opmDailyReview .single .dr-entries {
+  grid-area: 2/1/3/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  width: 100%;
+}
+#opmDailyReview .single .dr-entry {
+  padding: 12px;
+}
+#opmDailyReview .dr-sequence button {
+  min-width: 0;
+}
+
+@container (max-width:950px) {
+  #opmDailyReview .dr-main {
+    grid-template-columns: 1fr;
   }
-  #opmDailyReview .dr-day-totals {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  #opmDailyReview .dr-members {
+    grid-template-columns: 1fr;
+  }
+  #opmDailyReview .dr-hero {
+    grid-template-columns: 1.42fr 1fr 1fr;
+    gap: 9px;
+  }
+  #opmDailyReview .dr-score {
+    padding: 14px;
+    gap: 12px;
+  }
+  #opmDailyReview .dr-ring {
+    width: 72px;
+    font-size: 19px;
+  }
+  #opmDailyReview .dr-score strong {
+    font-size: 18px;
+  }
+  #opmDailyReview .dr-kpi {
+    padding: 12px;
+  }
+  #opmDailyReview .dr-kpi-title {
+    font-size: 13px;
+  }
+  #opmDailyReview .dr-score small,
+  #opmDailyReview .dr-score span {
+    font-size: 11px;
   }
 }
-@container (max-width:540px) {
-  #opmDailyReview .dr-members {
-    grid-template-columns: minmax(0, 1fr);
+@container (max-width:740px) {
+  #opmDailyReview .dr-hero {
+    grid-template-columns: 1fr 1fr;
+  }
+  #opmDailyReview .dr-score {
+    grid-column: 1/-1;
+    gap: 18px;
+  }
+  #opmDailyReview .dr-kpi-title {
+    gap: 5px;
+    line-height: 1.45;
+    font-size: 12px;
+  }
+  #opmDailyReview .dr-kpi-title > svg {
+    display: none;
+  }
+  #opmDailyReview .dr-kpi-title i {
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
+  }
+  #opmDailyReview .dr-kpi-title svg {
+    width: 15px;
+    height: 15px;
+  }
+  #opmDailyReview .dr-kpi-fig b {
+    font-size: 24px;
+  }
+  #opmDailyReview .dr-kpi-fig {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  #opmDailyReview .dr-kpi-foot,
+  #opmDailyReview .dr-kpi-fig small {
+    font-size: 10.5px;
+  }
+  #opmDailyReview .dr-kpi-foot b {
+    font-size: 11px;
+    margin-inline-start: 3px;
+  }
+  #opmDailyReview .dr-kpi {
+    padding: 10px;
+    justify-content: flex-start;
+  }
+}
+@container (max-width:530px) {
+  #opmDailyReview .dr-grid {
+    grid-template-columns: minmax(0, 1fr) 15% 15% 24%;
+    gap: 3px;
+    padding: 7px 8px;
+  }
+  #opmDailyReview .dr-item > b {
+    font-size: 13px;
+  }
+  #opmDailyReview .dr-activity,
+  #opmDailyReview .dr-tablehead {
+    font-size: 11px;
+  }
+  #opmDailyReview .dr-activity i {
+    display: none;
+  }
+  #opmDailyReview .dr-grid .dr-pill {
+    font-size: 10px;
+    min-width: 0;
+    width: auto;
+    padding: 3px 5px;
+  }
+  #opmDailyReview .dr-plot {
+    height: 155px;
+    margin-inline: 6px;
+  }
+  #opmDailyReview .dr-plot b {
+    font-size: 9px;
+  }
+  #opmDailyReview .dr-plot small {
+    font-size: 10px;
+  }
+  #opmDailyReview .dr-focusday {
+    margin: 0 9px;
+    padding: 8px;
+    font-size: 11px;
+    gap: 5px;
+  }
+  #opmDailyReview .dr-focusday strong {
+    font-size: 13px;
+  }
+  #opmDailyReview .dr-focusday bdi {
+    width: 100%;
+  }
+  #opmDailyReview .is-trend .dr-distribution {
+    gap: 0;
+  }
+  #opmDailyReview .dr-main {
+    gap: 10px;
   }
   #opmDailyReview .dr-person-board {
-    padding-inline: 10px;
+    padding-inline: 9px;
+  }
+  #opmDailyReview .dr-entries {
+    grid-area: 2/1/3/-1;
+    justify-content: flex-start;
+  }
+  #opmDailyReview button.dr-profile {
+    grid-template-columns: auto 1fr auto;
+    padding: 9px 10px;
+  }
+  #opmDailyReview .dr-quiet {
+    padding: 9px;
+  }
+  #opmDailyReview .dr-side {
+    min-width: 0;
   }
   #opmDailyReview .dr-layout {
-    padding: 0 10px 10px;
+    padding: 0 9px 10px;
   }
   #opmDailyReview .dr-layout .dr-tabs {
     width: 100%;
     font-size: 11px;
   }
-  #opmDailyReview .dr-day-totals button {
-    font-size: 11px;
+  #opmDailyReview .dr-layout .dr-tabs button {
+    flex: auto;
+    padding: 5px;
   }
-  #opmDailyReview .dr-caption {
-    display: block;
-    font-size: 11px;
-  }
-  #opmDailyReview .dr-caption span {
-    display: block;
-  }
-  #opmDailyReview .dr-refresh {
+  #opmDailyReview .dr-layout label {
     width: 100%;
     justify-content: space-between;
-    gap: 4px;
   }
-  #opmDailyReview .dr-refresh span {
+  #opmDailyReview .dr-tabs svg {
+    height: 14px;
+    width: 14px;
+  }
+  #opmDailyReview .dr-history {
+    padding: 10px;
+    gap: 8px;
+  }
+  #opmDailyReview .dr-sequence {
+    max-width: 100%;
+  }
+  #opmDailyReview .dr-sequence small {
+    font-size: 9px;
+  }
+  #opmDailyReview .dr-card .dr-foot {
+    font-size: 11px;
+    padding: 8px 12px;
+  }
+}
+@media (max-width: 790px) {
+  #dailyRegionalOperationsPanel #opmReportNav .dr-modes {
     width: 100%;
   }
-  #opmDailyReview .dr-refresh button {
-    flex: auto;
+  #dailyRegionalOperationsPanel #opmReportNav [data-mode] {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 5px 3px;
+    font-size: 12px;
+    gap: 5px;
+    width: auto;
+  }
+  #dailyRegionalOperationsPanel #opmReportNav [data-mode] svg {
+    width: 15px;
+  }
+  #dailyRegionalOperationsPanel #opmReportNav .dr-actions {
+    width: 100%;
+    gap: 5px;
+  }
+  #dailyRegionalOperationsPanel #opmReportNav .dr-actions small {
+    margin-inline-end: auto;
+    font-size: 10px;
+  }
+  #dailyRegionalOperationsPanel #opmReportNav .dr-actions button {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 400px) {
+  #dailyRegionalOperationsPanel #opmReportNav [data-mode] svg,
+  #dailyRegionalOperationsPanel #opmReportNav [data-refresh] span {
+    display: none;
+  }
+}
+@media print {
+  #opmReportNav {
+    display: none !important;
+  }
+  #opmDailyReview .dr-members {
+    grid-template-columns: 1fr !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #opmReportNav *:before,
+  #opmReportNav *,
+  #opmDailyReview * {
+    transition: none !important;
+  }
+}
+
+#opmDailyReview button.dr-kpi:disabled {
+  opacity: 1;
+  cursor: default;
+}
+#opmDailyReview button.dr-kpi:disabled .dr-kpi-fig b {
+  color: var(--dr-ink);
+}
+#opmDailyReview .dr-score bdi {
+  white-space: nowrap;
+  display: inline-block;
+}
+#opmDailyReview .dr-unit-head span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+#opmDailyReview .dr-unit-head span b {
+  margin-inline-start: 0;
+}
+#opmDailyReview .dr-entry {
+  font-size: 12px;
+}
+#opmDailyReview .dr-gaps .dr-pill {
+  white-space: normal;
+}
+#opmDailyReview .dr-focusday bdi {
+  font-size: 12px;
+}
+#opmDailyReview .dr-comp .dr-item[aria-pressed="true"] .dr-pill.dr-ok {
+  background: var(--dr-bg);
+}
+@container (max-width:380px) {
+  #opmDailyReview .dr-score {
+    gap: 11px;
+    padding: 12px 11px;
+  }
+  #opmDailyReview .dr-ring {
+    width: 64px;
+    font-size: 17px;
+  }
+  #opmDailyReview .dr-score strong {
+    font-size: 16px;
+  }
+  #opmDailyReview .dr-score small,
+  #opmDailyReview .dr-score span {
+    font-size: 10.5px;
+  }
+  #opmDailyReview .dr-kpi .dr-kpi-title i {
+    display: none;
+  }
+  #opmDailyReview .dr-kpi-fig small {
+    font-size: 10px;
+  }
+  #opmDailyReview .dr-kpi-foot {
+    font-size: 10px;
   }
 }
