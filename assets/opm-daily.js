@@ -102,6 +102,249 @@
   const visible = () => !root.hidden && mode === "compare";
   window.__opmComparing = (scope) =>
     mode === "compare" && !!session() && (scope === "all" || model.areas.includes(scope));
+  const T = window.OPMTargets;
+  const historyState = T.create({ session, today, changed: queue, esc: e, n, fmt });
+  const kinds = {
+    target: "المستهدف الكلي",
+    attendance: "مستهدف الحضور",
+    actual: "المنفّذ",
+    logged: "تسجيل التمريض",
+    diff: "الفرق",
+    ours: "تسجيلنا",
+  };
+
+  function titleOf(k, f) {
+    if (f === "attendance" && k !== "periodic") return "حضور أولوية أولى";
+    if (f === "actual")
+      return ["psa", "fit"].includes(k) ? "تسجيل المعمل" : k === "survey" ? "المنفّذ" : "حجز SAP";
+    return kinds[f];
+  }
+  function targetExplanation(c, date, k, f) {
+    const data = T.getDay(c, date),
+      r = data[k],
+      lab = k === "fit" || k === "psa";
+    const rows = r.records || [];
+    const heading = T.serviceNames[k] + " · " + titleOf(k, f);
+    let source = "",
+      rule = "",
+      extra = "";
+    const attendance = f === "attendance";
+    if (attendance || f === "target") {
+      rule = attendance
+        ? k === "periodic"
+          ? "العاملون المستحقون للدوري بموقع عمل المنطقة ممن ثبت حضورهم في ذلك اليوم، حتى لو كانت البصمة بموقع آخر."
+          : "المستحقون للتحليل الذين بصموا في المنطقة، حتى لو كان موقع العمل مختلفًا. يُحسب الشخص مرة واحدة حسب آخر بصمة صالحة."
+        : k === "survey"
+          ? "عدد الأفراد المتبقي لهم استبيان في قائمة ذلك اليوم."
+          : k === "periodic"
+            ? "العاملون في مرجعية المنطقة الذين لم يكتمل لهم General-Per عند الرصد. التردد لا يغلق استحقاق الدوري."
+            : k === "lab"
+              ? "عدد الأشخاص المطلوب لهم FIT أو PSA. الشخص المطلوب له التحليلان محسوب مرة واحدة."
+              : "عدد المستحقين لهذا التحليل بما فيهم من يلزمه التحليلان.";
+      source = "سجل المستهدفات اليومية";
+      if (!rows.length)
+        extra = "لا يوجد رصيد موثّق لهذا اليوم. رصيد اليوم الحالي لا يصلح لإعادة بناء الماضي.";
+      else {
+        extra = rows
+          .map((row) => {
+            const v = row[attendance ? 5 : 3],
+              tm = row[attendance ? 6 : 4];
+            return [
+              { BNHA: "بنها", QLUP: "قليوب", QUSN: "قويسنا", BNQL: "بنها وقليوب" }[row[1]],
+              historyState.origin(row),
+              T.modes[row[8]],
+              tm || "",
+              n(v),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+          })
+          .join("\n");
+        if (r[f] == null) extra += "\nبيانات بعض المناطق أو سجل الحضور غير مكتمل. لم يُحتسب إجمالي ناقص.";
+        if (rows.some((x) => x[8] === "first"))
+          extra += "\nهذه قراءة من الموقع وقت الرصد. قد تكون بعد بداية العمل.";
+        if (rows.some((x) => x[8] === "reconstructed"))
+          extra +=
+            "\nمن القوائم المؤرخة المعتمدة وفترات التغطية. الحضور من دخول P10 بدءًا من 06:15 بتوقيت القاهرة.";
+      }
+    } else if (lab && f === "actual") {
+      source = "MOH · تابة MOH";
+      rule =
+        (k === "fit" ? "FIT · موقف I وتاريخ تنفيذ J" : "PSA · موقف O وتاريخ تنفيذ P") +
+        " · كل تحليل مسجّل مرة للشخص في يوم التنفيذ، سواء ظهرت النتيجة أم لا. لا يدخل تسليم العبوة وحده.";
+      extra = r.estimated
+        ? "يشمل " + n(r.estimated) + " سجلًا مؤرخًا بيوم النتيجة لغياب تاريخ التنفيذ، كما في مؤشرات المناطق."
+        : "";
+    } else if (f === "diff") {
+      source = (lab ? "تسجيل المعمل" : k === "survey" ? "المنفّذ" : "حجز SAP") + " − تسجيل التمريض";
+      rule =
+        r.diff == null
+          ? "لا يُحسب الفرق قبل وصول الطرفين."
+          : n(r.actual) + " − " + n(r.logged) + " = " + n(r.diff);
+      extra =
+        "العدد الموجب يعني نقصًا في تسجيل التمريض والسالب يعني زيادة. تطابق الأعداد وحده لا يثبت تطابق أسماء الحالات.";
+    } else {
+      const desc = describe(c, k, f !== "logged");
+      source = desc[0];
+      rule = desc.slice(1).join("\n");
+    }
+    if (r[f] == null && !extra) extra = "لم تصل قراءة كاملة لهذا الرقم في النطاق المختار.";
+    return [
+      heading,
+      `<section class="dr-src-${f === "logged" ? "l" : "a"}"><h3>${e(source)}<b>${n(r[f])}</b></h3><p>${e(rule)}</p>${extra ? `<p class="dr-reason">${e(extra)}</p>` : ""}</section>`,
+    ];
+  }
+  function board(c) {
+    const data = T.getDay(c, day),
+      dates = c.dates,
+      idx = dates.indexOf(day);
+    const val = (k, f) => {
+      const r = data[k],
+        v = r[f],
+        sign = f === "diff" ? (v > 0 ? "نقص " : v < 0 ? "زيادة " : "") : "";
+      return `<button type="button" ${proofAttr(k, "balance", day, "", "", f)} class="tg-number tg-${f} ${v == null ? "is-na" : f === "diff" ? (v === 0 ? "ok" : v > 0 ? "loss" : "extra") : ""}" aria-label="${T.serviceNames[k]} · ${titleOf(k, f)} · ${n(v)}"> ${sign}${n(f === "diff" && v != null ? Math.abs(v) : v)}</button>`;
+    };
+    const badge = (k) => {
+      const row = data[k],
+        t = row.mode === "first" ? [...new Set(row.records.map((x) => x[4].slice(0, 5)))].join(" / ") : "";
+      return `<small class="tg-badge">${T.modes[row.mode]} ${e(t)}</small>`;
+    };
+    const balances = (k) =>
+      `<div class="tg-targets"><div>المستهدف الكلي${val(k, "target")}</div>${k === "survey" ? "" : `<div>${titleOf(k, "attendance")}${val(k, "attendance")}</div>`}</div>`;
+    const row = (k, label) =>
+      `<div class="tg-line"><span>${label}</span>${val(k, "actual")}${val(k, "logged")}${val(k, "diff")}</div>`;
+    const group = (k, title, body) =>
+      `<article class="tg-unit tg-${k}"><header><h3>${icon(k === "lab" ? "psa" : k)}${title}</h3>${badge(k)}</header>${balances(k)}${body}</article>`;
+    const head = (title) =>
+      `<div class="tg-line tg-labels"><span>النشاط</span><span>${title}</span><span>التمريض</span><span>الفرق</span></div>`;
+    const labdetail = ["fit", "psa"]
+      .map(
+        (k) =>
+          `<div class="tg-line"><span>${k.toUpperCase()}</span>${val(k, "target")}${val(k, "attendance")}${val(k, "ours")}</div>`,
+      )
+      .join("");
+    return `<section class="tg-board" aria-label="المستهدف والتنفيذ اليومي">
+    <div class="tg-title"><h2>${icon("date")} موقف يوم العمل <small>${e(c.label)}</small></h2>
+    <div class="tg-days"><button type="button" aria-label="اليوم الأقدم في الملخص" data-day="${dates[idx + 1] || ""}" ${dates[idx + 1] ? "" : "disabled"}>${icon("forward")}</button>
+    <select id="tgDay" aria-label="يوم الموقف التنفيذي">${dates.map((d) => `<option value="${d}" ${day === d ? "selected" : ""}>${fmt(d)}</option>`).join("")}</select>
+    <button type="button" aria-label="اليوم الأحدث في الملخص" data-day="${dates[idx - 1] || ""}" ${idx ? "" : "disabled"}>${icon("back")}</button></div>
+    </div><div class="tg-units">
+    ${group("survey", "الاستبيانات", `<div class="tg-list"><div>نفّذه الموقع ${val("survey", "actual")}</div><div>سجّله التمريض ${val("survey", "logged")}</div><div>الفرق ${val("survey", "diff")}</div></div>`)}
+    ${group("lab", "التحاليل · أفراد", head("المعمل") + row("fit", "FIT") + row("psa", "PSA") + `<details><summary>تفصيل المستهدف وتسجيلنا</summary><div class="tg-line tg-labels"><span>التحليل</span><span>المستهدف</span><span>الحضور</span><span>تسجيلنا</span></div>${labdetail}</details>`)}
+    ${group("periodic", "الكشف الدوري", head("حجز SAP") + row("periodic", "دوري") + row("repeat", "تردد") + row("combined", "المجموع"))}
+    </div>
+    <div class="tg-caption"><span>الفرق = التنفيذ − تسجيل التمريض. ${data.fit.estimated || data.psa.estimated ? "بعض التحاليل بتاريخ النتيجة. " : ""}اضغط أي رقم لمعرفة مصدره.</span><button type="button" data-arch>سجل المستهدفات ${icon("list")}</button></div>
+    <div class="tg-history" ${showArchive ? "" : "hidden"}>
+    <div class="tg-help"><strong>سجل الأيام</strong><span role="status">${e(historyState.status)}</span>
+    <button type="button" data-loadtargets ${historyState.busy ? "disabled" : ""}>استيراد الأرصدة</button>
+    ${historyState.canClear ? `<button type="button" data-cleartargets>${historyState.busy ? "إلغاء" : "إزالة الملف"}</button>` : ""}
+    <input type="file" multiple hidden id="tgFiles" accept=".xlsx,.xls,.xlsb,.csv"></div>
+    <p>ارفع الأرصدة اليومية أو ملفات الاستحقاق والتغطية والبصمات معًا. لا يُجمع الرصيد بين الأيام. الشرطة تعني عدم توفر بيانات مؤكدة.</p>
+    <div class="tg-table"></div></div></section>`;
+  }
+  let showArchive = false,
+    archivePage = 0;
+  function renderArchive() {
+    const el = root.querySelector(".tg-table");
+    if (!el || !current || !showArchive) return;
+    const c = current,
+      pages = Math.ceil(c.dates.length / 12);
+    archivePage = Math.min(Math.max(0, archivePage), pages - 1);
+    const head = [
+      "اليوم",
+      "استبيان",
+      "منفّذ",
+      "تمريض",
+      "تحاليل",
+      "أولوية ١",
+      "دوري",
+      "حضور",
+      "حجز دوري",
+      "تردد",
+    ];
+    const columns = [
+      ["survey", "target"],
+      ["survey", "actual"],
+      ["survey", "logged"],
+      ["lab", "target"],
+      ["lab", "attendance"],
+      ["periodic", "target"],
+      ["periodic", "attendance"],
+      ["periodic", "actual"],
+      ["repeat", "actual"],
+    ];
+    el.innerHTML = `<div class="tg-over"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${c.dates
+      .slice(archivePage * 12, archivePage * 12 + 12)
+      .map((d) => {
+        const data = T.getDay(c, d);
+        return `<tr><th><button type="button" data-day="${d}">${fmt(d)}</button></th>${columns.map(([k, f]) => `<td><button type="button" ${proofAttr(k, "balance", d, "", "", f)}>${n(data[k][f])}</button></td>`).join("")}</tr>`;
+      })
+      .join(
+        "",
+      )}</tbody></table></div>${pages > 1 ? `<button type="button" data-archpage="-1" ${archivePage === 0 ? "disabled" : ""}>السابق</button> ${archivePage + 1} / ${pages} <button type="button" data-archpage="1" ${archivePage === pages - 1 ? "disabled" : ""}>التالي</button>` : ""}`;
+  }
+  function addTargetSheets(c, add) {
+    const rows = [
+      [
+        "اليوم",
+        "المنطقة",
+        "الخدمة",
+        "المستهدف",
+        "حضور المستهدف",
+        "نوع الرصيد",
+        "التوقيت",
+        "المنفّذ أو حجز SAP",
+        "تسجيل المعمل",
+        "تسجيل التمريض",
+        "الفرق عن التمريض",
+        "تسجيلنا Excel_Sync",
+        "مصدر المستهدف",
+        "وقت الحضور",
+        "منها بتاريخ النتيجة",
+      ],
+    ];
+    for (const date of c.dates)
+      for (const area of c.regions) {
+        const d = T.getDay(c, date, area);
+        for (const k of ["survey", "lab", "fit", "psa", "periodic", "repeat", "combined"]) {
+          const x = d[k],
+            lab = k === "fit" || k === "psa";
+          const values = (i) => [...new Set((x.records || []).map((r) => r[i]).filter(Boolean))].join(" / ");
+          rows.push([
+            date,
+            areaName(c, area),
+            T.serviceNames[k],
+            x.target ?? null,
+            x.attendance ?? null,
+            T.modes[x.mode] || "",
+            values(4),
+            lab ? null : (x.actual ?? null),
+            lab ? x.actual : null,
+            x.logged ?? null,
+            x.diff ?? null,
+            lab ? x.ours : null,
+            [...new Set((x.records || []).map(historyState.origin))].join(" / "),
+            values(6),
+            lab ? x.estimated : null,
+          ]);
+        }
+      }
+    add("المستهدف والتنفيذ", rows);
+    const keep = [...c.archive.values()].filter(
+      (r) =>
+        r[0] >= c.from &&
+        r[0] <= c.to &&
+        c.regions.some((b) =>
+          b === model.areas[0]
+            ? r[1] === "QUSN"
+            : c.town
+              ? r[1] === (c.town === "banha" ? "BNHA" : "QLUP")
+              : r[1] !== "QUSN",
+        ),
+    );
+    add("OPM_المستهدفات_اليومية", [OPMTargetEngine.columns, ...keep]);
+  }
+
   let latestCache;
   window.__opmDailyLastDay = (scope, facts) => {
     if (mode !== "compare" || !session() || !(scope === "all" || model.areas.includes(scope))) return "";
@@ -111,6 +354,9 @@
     return latestCache.value;
   };
   function reset() {
+    historyState.reset();
+    showArchive = false;
+    archivePage = 0;
     report = latestCache = null;
     request?.abort();
     request = null;
@@ -309,6 +555,7 @@
       reset();
       token = next;
     }
+    if (token) historyState.start();
     if (!token || !active()) {
       closeProof();
       return;
@@ -328,6 +575,8 @@
     void fetchDaily();
     const facts = window.__opmExecutive.facts(),
       labInfo = window.__opmGoogleAttendanceSource?.();
+    historyState.checkpoint(facts);
+    void historyState.sync();
     const town = window.__singleTown?.() ? window.__banhaQalyoubSubFilter : "";
     const from = report.from || "2026-01-01",
       to = report.to || (today() > "2026-12-31" ? "2026-12-31" : today());
@@ -338,7 +587,18 @@
       if (needsSAP !== !!team.sap) chooseData();
     }
     const audit = facts.input.snapshot?.audit || (labInfo?.loaded ? labInfo.auditRows : null);
-    const key = [facts, team, from, to, report.scope, town, audit, labInfo?.columns, ...Object.values(ready)];
+    const key = [
+      facts,
+      team,
+      historyState.revision,
+      from,
+      to,
+      report.scope,
+      town,
+      audit,
+      labInfo?.columns,
+      ...Object.values(ready),
+    ];
     if (!dataKey || key.some((v, i) => v !== dataKey[i])) {
       dataKey = key;
       if (to < "2026-01-01" || from > "2026-12-31" || from < "2026-01-01" || to > "2026-12-31" || from > to)
@@ -358,6 +618,7 @@
           scope: report.scope,
           town,
           labFields: labInfo?.columns,
+          archive: historyState.map,
         });
         gapPage = 0;
         issueKind = "all";
@@ -399,7 +660,7 @@
     painted = nextPaint;
     const focus = root.contains(document.activeElement) ? document.activeElement?.dataset.focus : null;
     const scroll = root.querySelector(".dr-scroll")?.scrollLeft;
-    const open = root.querySelector("details[open]");
+    const open = root.querySelector(".dr-audit[open]");
     if (staffOnly) {
       const staff = root.querySelector(".dr-persons");
       staff.outerHTML = table(current, current.summary.byDay);
@@ -407,7 +668,9 @@
       root.innerHTML = current
         ? content(current, stale)
         : '<p class="dr-alert">اختر فترة داخل ٢٠٢٦ لمقارنة تسجيلات الفريق.</p>';
-    if (open && root.querySelector("details")) root.querySelector("details").open = true;
+    if (open?.classList.contains("dr-audit") && root.querySelector(".dr-audit"))
+      root.querySelector(".dr-audit").open = true;
+    renderArchive();
     if (scroll && root.querySelector(".dr-scroll")) root.querySelector(".dr-scroll").scrollLeft = scroll;
     if (focus)
       Array.from(root.querySelectorAll("[data-focus]"))
@@ -663,7 +926,9 @@
       }[k];
     const name = id ? c.people.find((p) => p.id === id)?.name : "";
     let body = "";
-    if (side === "summary") {
+    if (side === "balance") {
+      [title, body] = targetExplanation(c, when, k, part);
+    } else if (side === "summary") {
       const notes = {
         rate: "نسبة التطابق = عدد المقارنات المتساوية ÷ المقارنات المتاحة النشطة × ١٠٠. تُحسب لكل يوم ومنطقة ونشاط. تُستبعد القيم الناقصة وحالات الصفر على الجانبين وصف المجموع.",
         less: "مجموع الفروق الموجبة بين الفعلي والمسجّل لكل يوم ومنطقة ونشاط. لا تُخصم الزيادات من هذا الرقم.",
@@ -810,7 +1075,7 @@
 
   function comparison(rows, issues) {
     const order = ["survey", "fit", "psa", "initiative", "periodic", "repeat", "combined"];
-    return `<section class="dr-card dr-comp"><header><h3>${icon("chart")} مقارنة الأنشطة</h3><small>المس الرقم لمعرفة مصدره</small></header>
+    return `<section class="dr-card dr-comp"><header><h3>${icon("chart")} مقارنة الأنشطة</h3><small>التحاليل هنا من تسجيلنا · المس الرقم للمصدر</small></header>
     <div class="dr-grid dr-tablehead"><span>النشاط</span><span class="dr-a">الفعلي<small>من الموقع</small></span><span class="dr-l">المسجّل<small>التمريض</small></span><span>الفرق</span></div>
     ${order
       .map((key) => {
@@ -1101,7 +1366,7 @@
 
     const outside = rows.slice(0, 6).filter((r) => r.outside);
     const allIssues = c.warnings.length + outside.length;
-    return `${header}${supplement(c)}
+    return `${board(c)}<div class="tg-divider">مقارنة الفترة · ${fmt(c.from)} – ${fmt(c.to)}</div>${header}${supplement(c)}
     ${notes.length ? `<div class="dr-alert" role="status">${notes.map((msg) => `<div>${e(msg)}</div>`).join("")}</div>` : ""}
     <div class="dr-main">${comparison(rows, diffKeys)}${detail(
       c,
@@ -1197,7 +1462,16 @@
           ]),
         ),
       ]);
+      addTargetSheets(c, add);
       add("ملاحظات", [
+        [
+          "أرصدة اليوم",
+          "كل يوم مستقل ولا تُجمع المستهدفات عبر الأيام. يوضح وقت القراءة رصيد الموقع عند الرصد فقط.",
+        ],
+        [
+          "التحاليل",
+          "صف الأفراد دون تكرار، والتفاصيل حسب نوع الفحص. فرق اليوم = تسجيل المعمل ناقص تسجيل التمريض. مقارنة الفترة القديمة تقارن تسجيلنا بالتمريض.",
+        ],
         ["الفترة", c.from, c.to],
         ["النطاق", c.label],
         [
@@ -1237,6 +1511,25 @@
       const b = ev.target.closest("button");
       if (!b || !session()) return;
       const data = b.dataset;
+      if ("arch" in data) {
+        showArchive = !showArchive;
+        root.querySelector(".tg-history").hidden = !showArchive;
+        renderArchive();
+        return;
+      }
+      if ("archpage" in data) {
+        archivePage += Number(data.archpage);
+        renderArchive();
+        return;
+      }
+      if ("loadtargets" in data) {
+        $("tgFiles").click();
+        return;
+      }
+      if ("cleartargets" in data) {
+        historyState.clear();
+        return;
+      }
       if ("cutoff" in data && extract) {
         const from = $("dailyOpDateFrom"),
           to = $("dailyOpDateTo");
@@ -1295,12 +1588,21 @@
         userMetric = true;
       }
       if (data.day) day = data.day;
-      if ("refresh" in data) void fetchDaily(true);
+      if ("refresh" in data) {
+        void fetchDaily(true);
+        historyState.checkpoint(window.__opmExecutive.facts(), true);
+        void historyState.sync(true);
+      }
       sync();
       if ("nurse" in data) root.querySelector(".dr-persons")?.scrollIntoView({ block: "start" });
       if (data.metric && data.day) root.querySelector(".dr-detail")?.scrollIntoView({ block: "nearest" });
     });
   root.addEventListener("change", (ev) => {
+    if (ev.target.id === "tgFiles") {
+      void historyState.load([...ev.target.files]);
+      return;
+    }
+    if (ev.target.id === "tgDay") day = ev.target.value;
     if (ev.target.id === "drExtract") {
       void importExtract(ev.target.files?.[0]);
       return;
@@ -1336,6 +1638,36 @@
     attributes: true,
     attributeFilter: ["data-el-auth-role", "class"],
   });
+  let sampleTimer = 0;
+  function scheduleCapture() {
+    if (!session() || document.hidden || sampleTimer) return;
+    sampleTimer = setTimeout(() => {
+      sampleTimer = 0;
+      if (!session() || document.hidden || !window.__opmExecutive?.facts) return;
+      historyState.start();
+      historyState.checkpoint({
+        input: {
+          master: window.__ALL_DATA_MASTER,
+          reference: window.__REFERENCE_WORKFORCE__,
+          referenceReady: window.__REFERENCE_WORKFORCE_READY__,
+          sources: window.__CHECKUP_EXECUTION_STATE__,
+          snapshot: window.__opmLabExecutive?.snapshot?.(),
+        },
+      });
+      void historyState.sync();
+    }, 2400);
+  }
+  for (const name of [
+    "visibilitychange",
+    "opmLabSnapshotUpdated",
+    "checkupSourcesUpdated",
+    "dashboardTabChanged",
+    "attendanceUpdated",
+    "dataUpdated",
+  ])
+    document.addEventListener(name, scheduleCapture);
+  setInterval(scheduleCapture, 90000);
+  scheduleCapture();
   window.addEventListener("online", () => {
     lastRead = 0;
     queue();

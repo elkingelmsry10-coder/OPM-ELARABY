@@ -190,7 +190,7 @@
         (team.sap || facts.input.sources?.periodic?.byUser === false)
       )
         continue;
-      if (["surveys", "periodicBooking", "repeat", "initiativeBooking"].includes(event.kind))
+      if (["surveys", "lab", "periodicBooking", "repeat", "initiativeBooking"].includes(event.kind))
         consider(event.region, event.date);
     }
     for (const row of facts.input.snapshot?.audit || []) {
@@ -221,6 +221,7 @@
     scope,
     town,
     labFields,
+    archive = new Map(),
     audit = facts.input.snapshot?.audit,
   }) {
     const people = (team.periodic?.nurses || team.initiative?.nurses || team.roster?.nurses || []).filter(
@@ -245,6 +246,7 @@
           date,
           region,
           actual: blank(),
+          moh: { fit: 0, psa: 0, inferred: { fit: 0, psa: 0 } },
           counts: blank(),
           shared: blank(),
           outside: blank(),
@@ -310,7 +312,17 @@
       ["repeat", "repeat"],
       ["initiativeBooking", "initiative"],
     ]);
-    for (const { kind, region, date, key } of facts.events) {
+    for (const { kind, region, date, key, type, inferred } of facts.events) {
+      if (kind === "lab" && inRange(date) && regions.includes(region) && ["FIT", "PSA"].includes(type)) {
+        const identity = [date, region, kind, type, key].join("|");
+        if (!eventKeys.has(identity)) {
+          eventKeys.add(identity);
+          const source = bucket(date, region).moh;
+          source[type.toLowerCase()]++;
+          if (inferred) source.inferred[type.toLowerCase()]++;
+        }
+        continue;
+      }
       const metric = kinds.get(kind);
       if (!metric || !inRange(date)) continue;
       if (
@@ -381,6 +393,15 @@
     for (const source of Object.values(team))
       if (source.through && from <= source.through && source.through < to)
         for (const region of regions) bucket(source.through, region);
+    for (const [d, site] of archive.values()) {
+      const region = site === "QUSN" ? Q : B;
+      if (
+        inRange(d) &&
+        regions.includes(region) &&
+        (!town || region === Q || site === (town === "banha" ? "BNHA" : "QLUP"))
+      )
+        bucket(d, region);
+    }
     if (!days.size) for (const region of regions) bucket(to, region);
     const dates = [...days.keys()].sort().reverse();
     const ledger = dates.flatMap((date) => regions.map((region) => bucket(date, region)));
@@ -489,6 +510,12 @@
       team,
       ready,
       labFields,
+      archive,
+      labReady: !!(
+        ready.lab &&
+        Array.isArray(facts.input.snapshot?.labs) &&
+        facts.input.snapshot?.info?.lab?.loaded !== false
+      ),
       bookings: facts.input.sources?.periodic?.bookings,
       legacyBookings: facts.input.sources?.periodic?.byUser === false && !team.sap,
     };
