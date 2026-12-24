@@ -1,10 +1,10 @@
-// Only numerical daily aggregates leave this module. No attendance or eligibility rows are retained.
+// Only daily aggregate counts persist. In-memory swipe matching is discarded on sign-out.
 (function (global) {
   "use strict";
   const worker = typeof document === "undefined",
     url = worker ? self.location.href : document.currentScript?.src || document.baseURI;
   const reader = "./sheetjs-reader.js?v=3d028df93ea5";
-  if (worker) importScripts("./opm-target-engine.js?v=946247e7c01f", reader);
+  if (worker) importScripts("./opm-target-engine.js?v=9810862eac9f", reader);
   const E = global.OPMTargetEngine;
   async function decode(files, X) {
     const job = E.make();
@@ -62,7 +62,10 @@
       }
       if (!found) throw Error("لم يتم التعرف على عناوين الأعمدة في " + file.name);
     }
-    return job.finish();
+    const result = job.finish(true);
+    if (!result.attendance.size && !result.rows.length)
+      throw Error("لم يُعثر على حركات P10 سليمة بين 06:30 و10:00. راجع الوقت وربط أجهزة TID.");
+    return result;
   }
   if (worker) {
     global.onmessage = async ({ data }) => {
@@ -81,7 +84,7 @@
     try {
       await new Promise((ok, no) => {
         const s = f.contentDocument.createElement("script");
-        s.src = new URL(reader, url);
+        s.src = global.OPMPreview ? reader : new URL(reader, url);
         s.onload = ok;
         s.onerror = () => no(Error("تعذر تحميل قارئ الملفات."));
         f.contentDocument.head.append(s);
@@ -93,6 +96,7 @@
   }
   let stop = null;
   async function readFiles(files) {
+    if (global.OPMPreview && global.XLSX) return decode(files, global.XLSX);
     if (!global.Worker) return local(files);
     return new Promise((ok, fail) => {
       let w;
@@ -123,6 +127,7 @@
     });
   }
   const modes = {
+    estimated: "تقديري من التواريخ",
     first: "أول قراءة",
     opening: "رصيد افتتاحي",
     reconstructed: "من فترات الاستحقاق",
@@ -140,7 +145,7 @@
   };
   const Q = "قويسنا",
     B = "بنها_قليوب";
-  const storageKey = "opm:daily-targets:2026:1";
+  const storageKey = "opm:daily-targets:2026:am1";
   const norm = (x) =>
     String(global.__opmNormalizeId?.(x) ?? x ?? "")
       .replace(/^0+(?=\d)/, "")
@@ -159,13 +164,8 @@
     const input = facts.input,
       att = global.__ATTENDANCE_STATE__,
       records = new Map();
-    const stamped =
-      att?.loaded &&
-      att.day === d &&
-      att.dayVerified !== false &&
-      !att.error &&
-      !att.cached &&
-      att.ids instanceof Set;
+    const swipes = at >= "10:00:00" ? global.OPMRewind.morning(att, d) : null;
+    const stamped = !!swipes?.size;
     const values = new Map();
     function begin(k, canAttend) {
       for (const b of [...E.sites, "BNQL"])
@@ -181,7 +181,7 @@
           "first",
           "live",
           at,
-          "v1",
+          "am1",
         ]);
     }
     function add(site, k, index) {
@@ -199,10 +199,10 @@
       const b = loc(r),
         id = norm(r.sap);
       add(b, k, 3);
-      if (!id || !stamped || !att.ids.has(id)) return;
+      if (!id || !stamped || !swipes.has(id)) return;
       if (k === "periodic") add(b, k, 5);
       else {
-        const codes = att.stampCodesBySap?.get(id);
+        const codes = new Set([swipes.get(id)]);
         if (codes?.size === 1) add([...codes][0], k, 5);
       }
     }
@@ -210,7 +210,7 @@
       input.master?.length > 0 && typeof global.done === "function" && global.navigator?.onLine !== false;
     if (freshBase && input.master.some((r) => r.workplace || global.__opmSite?.of?.(r))) {
       begin("survey", false);
-      for (const r of input.master) if (!global.done(r)) add(loc(r), "survey", 3);
+      for (const r of input.master) if (!global.OPMRewind.surveyDone(r)) add(loc(r), "survey", 3);
     }
     const pulse = input.sources?.periodic;
     if (
@@ -224,7 +224,12 @@
       !input.sources.loading
     ) {
       begin("periodic", stamped);
-      for (const r of input.reference) if (!pulse.bySap.has(norm(r.sap))) pending(r, "periodic");
+      for (const r of input.reference)
+        if (
+          !pulse.bySap.has(norm(r.sap)) ||
+          ["carry", "pending", "due"].includes(pulse.bySap.get(norm(r.sap))?.state)
+        )
+          pending(r, "periodic");
     }
     const model = global.__V50_TEST__;
     if (
@@ -234,7 +239,7 @@
       global.__OPM_TARGET_V38__?.ready?.() &&
       !global.__opmReopenUnloggedLab
     ) {
-      const stamp = !!(stamped && att.stampAvailable && att.stampCodesBySap);
+      const stamp = stamped;
       for (const k of ["lab", "fit", "psa"]) begin(k, stamp);
       for (const r of model.groups()) {
         if (model.state?.grades?.has(String(r.org || "غير محدد").trim())) continue;
@@ -290,7 +295,7 @@
         logged,
         actual,
         diff: actual == null || logged == null || q[k].l.partial ? null : actual - logged,
-        ours: q[k].actual,
+        ours: lab ? (c.ready.ours ? rows.reduce((a, b) => a + b.actual[k], 0) : null) : q[k].actual,
         estimated: lab ? rows.reduce((s, r) => s + r.moh.inferred[k], 0) : 0,
       };
     }
@@ -298,6 +303,11 @@
     return data;
   }
   function create({ session, today, changed, esc, n, fmt }) {
+    let index,
+      basis,
+      attendance = new Map(),
+      cloud = new Map(),
+      syncSeq = 0;
     let current = new Map(),
       server = new Map(),
       first = new Map(),
@@ -313,20 +323,52 @@
       localError = false;
     const mark = () => {
       current = new Map(first);
+      if (index) {
+        const matched = new Map();
+        for (const [k, v] of index.map) {
+          const d = v[0],
+            service = v[2],
+            roll = [d, "BNQL", service].join("|");
+          if (current.get(roll)?.[8] === "first") current.delete(roll);
+          const source = attendance.get(d) || cloud.get(d);
+          if (source && !matched.has(d)) matched.set(d, global.OPMRewind.match(index, d, source));
+          let h = service !== "survey" && matched.get(d) ? matched.get(d).get(k) || 0 : null;
+          current.set(k, [
+            ...v.slice(0, 5),
+            h,
+            h == null ? "" : "06:30-10:00",
+            h == null ? "missing" : "verified",
+            "estimated",
+            attendance.has(d) ? "file" : cloud.has(d) ? "cloud" : "reverse",
+            "",
+            "am1",
+          ]);
+        }
+      }
       // Never complete a partial pair of towns from a different source.
       for (const layer of [server, loaded]) {
-        for (const v of layer.values()) {
+        const layerRows = [...layer.values()].filter(
+          (v) =>
+            !index ||
+            v[8] !== "first" ||
+            !index.map.has([v[0], v[1] === "BNQL" ? "BNHA" : v[1], v[2]].join("|")),
+        );
+        for (const v of layerRows) {
           if (["BNHA", "QLUP", "BNQL"].includes(v[1])) {
             for (const town of ["BNHA", "QLUP", "BNQL"]) current.delete([v[0], town, v[2]].join("|"));
           }
         }
-        for (const [k, v] of layer) current.set(k, v);
+        for (const v of layerRows) current.set(E.ident(v), v);
       }
       version++;
       changed();
     };
     function reset() {
       stop?.();
+      index = basis = null;
+      attendance = new Map();
+      cloud = new Map();
+      syncSeq++;
       current = new Map();
       server = new Map();
       first = new Map();
@@ -349,6 +391,58 @@
         localError = true;
       }
       mark();
+    }
+    function rebuild(facts) {
+      if (!session()) return;
+      const input = facts.input,
+        att = global.__ATTENDANCE_STATE__,
+        sig = [
+          today(),
+          input.master,
+          input.master?.length,
+          input.sources?.periodic,
+          input.snapshot?.key,
+          input.snapshot?.labs?.length,
+          global.__dataRevision,
+          input.reference,
+          input.referenceReady,
+          att?.rows,
+          att?.count,
+          global.__opmReferenceRevision,
+        ];
+      if (basis && sig.every((v, i) => basis[i] === v)) return;
+      basis = sig;
+      index = global.OPMRewind.build(facts, today());
+      const latest = global.OPMRewind.morning(att, today());
+      if (latest) cloud.set(today(), latest);
+      mark();
+    }
+    async function pull(d) {
+      const sid = session();
+      if (!sid || busy || !d) return;
+      const seq = ++syncSeq;
+      busy = true;
+      state = "جارٍ مطابقة حضور اليوم المحدد…";
+      mark();
+      try {
+        const caps = await global.__opmTransport52?.init?.();
+        if (!caps?.includes("morningRosterV1"))
+          throw Error("استورد سحبة SAP محليًا أو حدّث خادم Google لقراءة تابة الأرشيف.");
+        if (seq !== syncSeq || sid !== session()) return;
+        const reply = await global.__opmGatewayAuthCall({ op: "morningRosterV1", day: d }, 90000);
+        if (seq !== syncSeq || sid !== session()) return;
+        if (reply?.day !== d || !Array.isArray(reply.rows) || !reply.rows.length)
+          throw Error("لا توجد بصمات صباحية مؤكدة لليوم. راجع السحبة وأجهزة TID.");
+        cloud.set(d, new Map(reply.rows));
+        state = "تم ربط حضور " + fmt(d) + " من أرشيف SAP";
+      } catch (err) {
+        if (seq === syncSeq) state = err.message || "تعذر جلب السحبة";
+      } finally {
+        if (seq === syncSeq) {
+          busy = false;
+          mark();
+        }
+      }
     }
     function checkpoint(facts, force = false) {
       if (!session() || !facts) return;
@@ -375,6 +469,7 @@
         !!a?.loaded,
         !!a?.cached,
         !!a?.stampAvailable,
+        time() >= "10:00:00",
       ].join("|");
       if (!force && key === lastVisit) return;
       lastVisit = key;
@@ -402,7 +497,7 @@
       syncTime = Date.now();
       try {
         const caps = await global.__opmTransport52?.init?.();
-        if (!caps?.includes("regionalTargetsV1") || sid !== session()) return;
+        if (!caps?.includes("regionalTargetsAM1") || sid !== session()) return;
         const rows = [...first.values()].filter((r) => r[0] === today());
         const reply = await global.__opmGatewayAuthCall(
           { op: "regionalTargetsV1", entries: JSON.stringify(rows) },
@@ -434,9 +529,10 @@
         const next = E.rowsToMap(out.rows);
         if ([...next.values()].some((r) => r[0] > today())) throw Error("الملف يتضمن تواريخ مستقبلية.");
         loaded = next;
+        attendance = out.attendance || new Map();
         state =
           "ملف خاص للجلسة · " +
-          n(new Set(out.rows.map((r) => r[0])).size) +
+          n(new Set([...out.rows.map((r) => r[0]), ...attendance.keys()]).size) +
           " يوم" +
           (out.invalid ? " · بصمات تحتاج مراجعة " + n(out.invalid) : "") +
           (out.unknown ? " · أجهزة غير معرّفة " + n(out.unknown) : "");
@@ -455,17 +551,25 @@
         stop?.();
         return;
       }
+      attendance = new Map();
       loaded = new Map();
       state = "";
       mark();
     }
     const origin = (r) =>
-      loaded.get(E.ident(r)) === r
-        ? "ملف الجلسة"
-        : server.get(E.ident(r)) === r
-          ? "الأرشيف المشترك"
-          : "هذا الجهاز";
+      r[8] === "estimated"
+        ? "احتساب عكسي" + (r[5] == null ? "" : r[9] === "file" ? " · بصمة ملف الجلسة" : " · بصمة SAP")
+        : loaded.get(E.ident(r)) === r
+          ? "ملف الجلسة"
+          : server.get(E.ident(r)) === r
+            ? "الأرشيف المشترك"
+            : "هذا الجهاز";
     const api = {
+      rebuild,
+      pull,
+      get omitted() {
+        return index?.omitted || 0;
+      },
       get map() {
         return current;
       },
@@ -485,7 +589,7 @@
         );
       },
       get canClear() {
-        return loaded.size || busy;
+        return loaded.size || attendance.size || busy;
       },
       get busy() {
         return busy;

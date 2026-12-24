@@ -7,8 +7,8 @@
   const labels = { [Q]: Q, [B]: "بنها وقليوب" };
   const measures = [
     ["survey", "الاستبيانات المنفذة", "استبيانات جديدة من العمود F في المبادرات", "master", "initiative"],
-    ["fit", "استلام عينة FIT", "تسجيلنا مقابل الاستلام المؤكد في العمود H", "ours", "lab"],
-    ["psa", "سحب عينة PSA", "تسجيلنا مقابل سحب العينة في العمود I", "ours", "lab"],
+    ["fit", "استلام عينة FIT", "تسجيل المعمل مقابل الاستلام المؤكد في العمود H", "lab", "lab"],
+    ["psa", "سحب عينة PSA", "تسجيل المعمل مقابل سحب العينة في العمود I", "lab", "lab"],
     ["periodic", "حجز دوري", "P1 + P2 من العمودين G وH", "periodic", "periodic"],
     ["repeat", "التردد", "Consulation من العمود J", "periodic", "periodic"],
     ["initiative", "حجز المبادرة", "مبادرة الأمراض المزمنة من العمود M", "initiative", "initiative"],
@@ -408,6 +408,12 @@
     function value(row, key, side) {
       const meta = measures.find((m) => m[0] === key);
       if (side === "actual") {
+        if (["fit", "psa"].includes(key))
+          return ready.lab &&
+            Array.isArray(facts.input.snapshot?.labs) &&
+            facts.input.snapshot?.info?.lab?.loaded !== false
+            ? row.moh[key]
+            : null;
         if (meta?.[3] === "periodic" && team.sap)
           return row.date <= team.sap.through ? row.actual[key] : null;
         if (meta?.[3] === "periodic" && facts.input.sources?.periodic?.byUser === false) return null;

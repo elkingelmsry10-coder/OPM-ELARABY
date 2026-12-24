@@ -8,7 +8,7 @@
   root.id = "opmDailyReview";
   root.dir = "rtl";
   root.hidden = true;
-  root.setAttribute("aria-label", "مقارنة التنفيذ بالتسجيل");
+  root.setAttribute("aria-label", "المستهدف والتنفيذ");
   panel.querySelector(".regional-controls").after(root);
   const e = (v) =>
     String(v ?? "").replace(
@@ -63,7 +63,7 @@
   bar.hidden = true;
   bar.innerHTML = `<div class="dr-modes" role="group" aria-label="تقارير المناطق">
     <button data-mode="overview" type="button" aria-controls="opmExecDashV1">${icon("chart")} مؤشرات المناطق</button>
-    <button data-mode="compare" type="button" aria-controls="opmDailyReview">${icon("team")} مقارنة التمريض</button>
+    <button data-mode="compare" type="button" aria-controls="opmDailyReview">${icon("team")} المستهدف والتنفيذ</button>
     </div><div class="dr-actions"><small role="status"></small>
     <button type="button" data-jump>${icon("list")}الأفراد</button>
     <button type="button" data-refresh title="تحديث التسجيلات" aria-label="تحديث التسجيلات">${icon("refresh")}<span>تحديث</span></button></div>`;
@@ -141,7 +141,12 @@
             : k === "lab"
               ? "عدد الأشخاص المطلوب لهم FIT أو PSA. الشخص المطلوب له التحليلان محسوب مرة واحدة."
               : "عدد المستحقين لهذا التحليل بما فيهم من يلزمه التحليلان.";
-      source = "سجل المستهدفات اليومية";
+      source = rows.some((x) => x[8] === "estimated")
+        ? "القائمة الحالية وتواريخ التنفيذ"
+        : "سجل المستهدفات اليومية";
+      if (attendance)
+        rule += " دخول P10 من 06:30:00 حتى 10:00:00 فقط بتوقيت القاهرة. لا تُحتسب البصمات اللاحقة.";
+
       if (!rows.length)
         extra = "لا يوجد رصيد موثّق لهذا اليوم. رصيد اليوم الحالي لا يصلح لإعادة بناء الماضي.";
       else {
@@ -161,12 +166,27 @@
           })
           .join("\n");
         if (r[f] == null) extra += "\nبيانات بعض المناطق أو سجل الحضور غير مكتمل. لم يُحتسب إجمالي ناقص.";
+        if (rows.some((x) => x[8] === "estimated")) {
+          extra +=
+            "\nرصيد تقديري لبداية اليوم. يدخل الشخص في يوم التنفيذ ويخرج في اليوم التالي. " +
+            (k === "survey"
+              ? "التاريخ من سجل الاستبيانات."
+              : k === "periodic"
+                ? "نستخدم أول General-Per وتاريخ حلول الاستحقاق إن توفر."
+                : "نبدأ من طلب التحليل أو الاستبيان ونغلقه بأول سحب مؤكد في تسجيلنا أو المعمل.") +
+            " عند غياب تاريخ البداية نفترض أول السنة وموقع العمل الحالي. لا يمكن تأكيد الحركات الوظيفية غير المؤرخة.";
+          if (historyState.omitted)
+            extra += "\nسجلات تستدعي مراجعة الهوية أو التاريخ في المصادر " + n(historyState.omitted);
+        }
         if (rows.some((x) => x[8] === "first"))
           extra += "\nهذه قراءة من الموقع وقت الرصد. قد تكون بعد بداية العمل.";
         if (rows.some((x) => x[8] === "reconstructed"))
           extra +=
-            "\nمن القوائم المؤرخة المعتمدة وفترات التغطية. الحضور من دخول P10 بدءًا من 06:15 بتوقيت القاهرة.";
+            "\nمن القوائم المؤرخة المعتمدة وفترات التغطية. الحضور من دخول P10 من 06:30 وحتى 10:00 بتوقيت القاهرة.";
       }
+    } else if (lab && f === "ours") {
+      source = window.OPMYearReview ? "MOH · " + window.OPMYearReview.labSource : excelTab;
+      rule = "حالات تسجيلنا بعد مطابقة الهوية وتاريخ العينة، من دون قصرها على أسماء فريق التمريض.";
     } else if (lab && f === "actual") {
       source = "MOH · تابة MOH";
       rule =
@@ -188,60 +208,184 @@
       source = desc[0];
       rule = desc.slice(1).join("\n");
     }
+    if (
+      attendance &&
+      date === today() &&
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Africa/Cairo",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date()) < "10:00"
+    )
+      extra += "\nلم تكتمل بعد فترة الحضور الصباحية.";
     if (r[f] == null && !extra) extra = "لم تصل قراءة كاملة لهذا الرقم في النطاق المختار.";
     return [
       heading,
       `<section class="dr-src-${f === "logged" ? "l" : "a"}"><h3>${e(source)}<b>${n(r[f])}</b></h3><p>${e(rule)}</p>${extra ? `<p class="dr-reason">${e(extra)}</p>` : ""}</section>`,
     ];
   }
+  let category = "survey",
+    labKind = "fit",
+    trend = "compare",
+    expanded = false;
   function board(c) {
-    const data = T.getDay(c, day),
-      dates = c.dates,
-      idx = dates.indexOf(day);
-    const val = (k, f) => {
-      const r = data[k],
-        v = r[f],
-        sign = f === "diff" ? (v > 0 ? "نقص " : v < 0 ? "زيادة " : "") : "";
-      return `<button type="button" ${proofAttr(k, "balance", day, "", "", f)} class="tg-number tg-${f} ${v == null ? "is-na" : f === "diff" ? (v === 0 ? "ok" : v > 0 ? "loss" : "extra") : ""}" aria-label="${T.serviceNames[k]} · ${titleOf(k, f)} · ${n(v)}"> ${sign}${n(f === "diff" && v != null ? Math.abs(v) : v)}</button>`;
+    const cats = [
+      ["survey", "الاستبيانات", "survey"],
+      ["lab", "التحاليل", "psa"],
+      ["periodic", "الكشف الدوري", "periodic"],
+      ["repeat", "التردد", "repeat"],
+    ];
+    const { dates } = c,
+      idx = dates.indexOf(day),
+      data = T.getDay(c, day),
+      lab = category === "lab",
+      repeat = category === "repeat";
+    const k = lab ? labKind : category,
+      tgt = repeat ? "periodic" : category,
+      stock = data[tgt],
+      entry = data[k],
+      title = T.serviceNames[k];
+    const mid =
+      day === today() &&
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Africa/Cairo",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date()) < "10:00";
+    const source = lab ? "سجل المعمل" : category === "survey" ? "تنفيذ الموقع" : "حجز SAP";
+    const value = (key, f, label, cls = "") =>
+      `<button type="button" class="tg-number tg-${f} ${cls}" ${proofAttr(key, "balance", day, "", "", f)} aria-label="${e(T.serviceNames[key] + " · " + titleOf(key, f) + " · " + n(data[key][f]))}">${label ?? n(data[key][f])}</button>`;
+    const gap = (k) => {
+      const d = data[k].diff;
+      return value(
+        k,
+        "diff",
+        d == null
+          ? "المقارنة غير مكتملة"
+          : d === 0
+            ? icon("ok") + " متطابق · 0"
+            : (d > 0 ? "نقص " : "زيادة ") + n(Math.abs(d)),
+        d == null ? "na" : d === 0 ? "perfect" : d > 0 ? "negative" : "positive",
+      );
     };
-    const badge = (k) => {
-      const row = data[k],
-        t = row.mode === "first" ? [...new Set(row.records.map((x) => x[4].slice(0, 5)))].join(" / ") : "";
-      return `<small class="tg-badge">${T.modes[row.mode]} ${e(t)}</small>`;
+    const shift = (delta) => {
+      const d = new Date(Date.parse(day) + delta * 86400000).toISOString().slice(0, 10);
+      return d.slice(0, 4) === day.slice(0, 4) && d <= today() ? d : "";
     };
-    const balances = (k) =>
-      `<div class="tg-targets"><div>المستهدف الكلي${val(k, "target")}</div>${k === "survey" ? "" : `<div>${titleOf(k, "attendance")}${val(k, "attendance")}</div>`}</div>`;
-    const row = (k, label) =>
-      `<div class="tg-line"><span>${label}</span>${val(k, "actual")}${val(k, "logged")}${val(k, "diff")}</div>`;
-    const group = (k, title, body) =>
-      `<article class="tg-unit tg-${k}"><header><h3>${icon(k === "lab" ? "psa" : k)}${title}</h3>${badge(k)}</header>${balances(k)}${body}</article>`;
-    const head = (title) =>
-      `<div class="tg-line tg-labels"><span>النشاط</span><span>${title}</span><span>التمريض</span><span>الفرق</span></div>`;
-    const labdetail = ["fit", "psa"]
-      .map(
-        (k) =>
-          `<div class="tg-line"><span>${k.toUpperCase()}</span>${val(k, "target")}${val(k, "attendance")}${val(k, "ours")}</div>`,
-      )
+    const earlier = dates[idx + 1] || shift(-1),
+      later = dates[idx - 1] || shift(1);
+    const range = `<div class="tg-days"><button type="button" aria-label="اليوم الأقدم" data-day="${earlier}" ${earlier ? "" : "disabled"}>${icon("forward")}</button>
+    <select id="tgDay" aria-label="تاريخ يوم العمل">${dates.map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${fmt(d)}</option>`).join("")}</select>
+    <button type="button" aria-label="اليوم الأحدث" data-day="${later}" ${later ? "" : "disabled"}>${icon("back")}</button></div>`;
+    const max = Math.max(1, entry.logged || 0, entry.actual || 0);
+    const line = (f, label) =>
+      `<div class="rv-line rv-${f}"><span>${label}</span><span class="rv-track" aria-hidden="true"><i style="width:${(100 * (entry[f] || 0)) / max}%"></i></span>${value(k, f)}</div>`;
+    const staff = c
+      .individuals(day)
+      .filter((r) => r.values[k]?.some(Boolean))
+      .sort((a, b) => b.values[k][0] - a.values[k][0] || b.values[k][1] - a.values[k][1]);
+    const high = Math.max(1, ...staff.map((r) => r.values[k][0]));
+    const names = staff
+      .map((r, i) => {
+        const [solo, joint] = r.values[k],
+          name = e(r.person.name),
+          part = (kind) => proofAttr(k, "logged", day, r.region, r.person.id, kind);
+        return `<div class="rv-person" ${i >= 5 && !expanded ? "hidden" : ""}><span class="rv-avatar">${name.slice(0, 1)}</span>
+      <div><div class="rv-who"><b>${name}</b><small>${areaName(c, r.region)}</small></div><span class="rv-track" aria-hidden="true"><i style="width:${(solo * 100) / high}%"></i></span></div>
+      <div>${joint ? `<button type="button" class="rv-joint" ${part("joint")}>${n(joint)} مشترك</button>` : ""}<button type="button" ${part("solo")}>${n(solo)}</button></div></div>`;
+      })
       .join("");
-    return `<section class="tg-board" aria-label="المستهدف والتنفيذ اليومي">
-    <div class="tg-title"><h2>${icon("date")} موقف يوم العمل <small>${e(c.label)}</small></h2>
-    <div class="tg-days"><button type="button" aria-label="اليوم الأقدم في الملخص" data-day="${dates[idx + 1] || ""}" ${dates[idx + 1] ? "" : "disabled"}>${icon("forward")}</button>
-    <select id="tgDay" aria-label="يوم الموقف التنفيذي">${dates.map((d) => `<option value="${d}" ${day === d ? "selected" : ""}>${fmt(d)}</option>`).join("")}</select>
-    <button type="button" aria-label="اليوم الأحدث في الملخص" data-day="${dates[idx - 1] || ""}" ${idx ? "" : "disabled"}>${icon("back")}</button></div>
-    </div><div class="tg-units">
-    ${group("survey", "الاستبيانات", `<div class="tg-list"><div>نفّذه الموقع ${val("survey", "actual")}</div><div>سجّله التمريض ${val("survey", "logged")}</div><div>الفرق ${val("survey", "diff")}</div></div>`)}
-    ${group("lab", "التحاليل · أفراد", head("المعمل") + row("fit", "FIT") + row("psa", "PSA") + `<details><summary>تفصيل المستهدف وتسجيلنا</summary><div class="tg-line tg-labels"><span>التحليل</span><span>المستهدف</span><span>الحضور</span><span>تسجيلنا</span></div>${labdetail}</details>`)}
-    ${group("periodic", "الكشف الدوري", head("حجز SAP") + row("periodic", "دوري") + row("repeat", "تردد") + row("combined", "المجموع"))}
-    </div>
-    <div class="tg-caption"><span>الفرق = التنفيذ − تسجيل التمريض. ${data.fit.estimated || data.psa.estimated ? "بعض التحاليل بتاريخ النتيجة. " : ""}اضغط أي رقم لمعرفة مصدره.</span><button type="button" data-arch>سجل المستهدفات ${icon("list")}</button></div>
-    <div class="tg-history" ${showArchive ? "" : "hidden"}>
-    <div class="tg-help"><strong>سجل الأيام</strong><span role="status">${e(historyState.status)}</span>
-    <button type="button" data-loadtargets ${historyState.busy ? "disabled" : ""}>استيراد الأرصدة</button>
-    ${historyState.canClear ? `<button type="button" data-cleartargets>${historyState.busy ? "إلغاء" : "إزالة الملف"}</button>` : ""}
-    <input type="file" multiple hidden id="tgFiles" accept=".xlsx,.xls,.xlsb,.csv"></div>
-    <p>ارفع الأرصدة اليومية أو ملفات الاستحقاق والتغطية والبصمات معًا. لا يُجمع الرصيد بين الأيام. الشرطة تعني عدم توفر بيانات مؤكدة.</p>
-    <div class="tg-table"></div></div></section>`;
+    const interval = (date) => T.getDay(c, date);
+    const pos = Math.min(Math.max(0, idx - 3), Math.max(0, dates.length - 7));
+    const points = dates
+      .slice(pos, pos + 7)
+      .reverse()
+      .map((d) => [d, interval(d)]);
+    const tracks =
+      trend === "compare"
+        ? [
+            [k, "actual", source],
+            [k, "logged", "التمريض"],
+          ]
+        : [
+            [tgt, "target", "المستهدف الكلي"],
+            ...(tgt === "survey" ? [] : [[tgt, "attendance", "حضور المستهدف"]]),
+          ];
+    const highest = Math.max(1, ...points.flatMap(([, v]) => tracks.map(([key, f]) => v[key][f] || 0)));
+    const history =
+      points.length > 1
+        ? `<div class="rv-plot" style="--cols:${points.length}">${points
+            .map(
+              ([d, v]) =>
+                `<div class="rv-col ${d === day ? "chosen" : ""}"><div>${tracks
+                  .map(([key, f, label], i) => {
+                    const amount = v[key][f];
+                    return `<button type="button" ${proofAttr(key, "balance", d, "", "", f)} aria-label="${label} ${fmt(d)} · ${n(amount)}" style="--h:${(100 * (amount || 0)) / highest}%" class="rv-stick stick${i}"><span>${n(amount)}</span><i></i></button>`;
+                  })
+                  .join(
+                    "",
+                  )}</div><button type="button" data-day="${d}" aria-label="${fmt(d)}"><bdi>${short(d)}</bdi></button></div>`,
+            )
+            .join("")}</div>`
+        : "";
+    const badges =
+      stock.mode === "first" ? [...new Set(stock.records.map((x) => x[4]?.slice(0, 5)))].join(" / ") : "";
+    const labPicker = lab
+      ? `<div class="rv-choose" role="group" aria-label="نوع العينة">${["fit", "psa"].map((l) => `<button data-labkind="${l}" aria-pressed="${l === k}" type="button">${icon(l)}${l === "fit" ? "استلام FIT" : "سحب PSA"}</button>`).join("")}</div>`
+      : "";
+    const paired = repeat || category === "periodic";
+    const titleDate = new Intl.DateTimeFormat("ar-EG", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(new Date(day));
+    return `<section class="tg-board rv-board tg-${category}" aria-label="متابعة التنفيذ اليومي">
+      <div class="tg-title"><h2>${icon("date")}${titleDate}<small>${e(c.label)}</small></h2>
+        <div class="rv-tools">${range}<button type="button" data-arch aria-expanded="${showArchive}">${icon("list")} السجل والحضور</button></div>
+      </div>
+      <div class="tg-history" ${showArchive ? "" : "hidden"}><div class="tg-help">
+        <strong>سجل المستهدفات</strong><span role="status">${e(historyState.status)}</span>
+        <button type="button" data-pull ${historyState.busy ? "disabled" : ""}>حضور اليوم المحدد من Google</button>
+        <button type="button" data-loadtargets ${historyState.busy ? "disabled" : ""}>استيراد الحضور أو الأرصدة</button>
+        ${historyState.canClear ? `<button type="button" data-cleartargets>${historyState.busy ? "إلغاء" : "إزالة الملف"}</button>` : ""}
+        <input type="file" multiple hidden id="tgFiles" accept=".xlsx,.xls,.xlsb,.csv"></div>
+        <p>اختر سحبة SAP بعناوينها من Personnel Number حتى TID. لعرض رصيد معتمد أرفق الأرصدة أو قوائم الاستحقاق المؤرخة والتغطية. الأرقام التقديرية تتغير مع بيانات المصدر. للأرصدة المعتمدة اكتب am1 في sourceVersion لتوثيق توقيت الحضور.</p><div class="tg-table"></div></div>
+      <nav class="rv-tabs" aria-label="نشاط يوم العمل">${cats.map(([id, label, pic]) => `<button type="button" data-category="${id}" aria-pressed="${id === category}">${icon(pic)}${label}</button>`).join("")}</nav>
+      <div class="rv-split">
+      <div class="rv-work">
+        <div class="rv-target">
+        <div><div class="rv-caption">${paired ? "مستهدف الكشف الدوري" : lab ? "مستهدف التحاليل · أفراد" : "مستهدف الاستبيانات"}</div>
+        <div class="rv-stock">${value(tgt, "target")}<small>${T.modes[stock.mode]} ${badges}</small></div></div>
+        ${category !== "survey" ? `<div><div class="rv-caption">${lab ? "حضور أولوية أولى" : "حضور المستحقين"} <bdi>06:30 – 10:00</bdi>${mid ? " · جارٍ الحصر" : ""}</div><div class="rv-stock">${value(tgt, "attendance")}</div></div>` : `<span class="rv-water">${icon("survey")}</span>`}
+        </div>
+        <div class="rv-compare">
+        <div class="rv-head"><h3>${icon("chart")}${lab ? "تنفيذ التحاليل" : repeat ? "حجوزات التردد" : category === "survey" ? "تنفيذ الاستبيانات" : "حجوزات الدوري"}</h3>${labPicker}</div>
+        ${line("actual", source)}${line("logged", "تسجيل التمريض")}
+        <div class="rv-diff"><span>الفرق في تسجيل التمريض</span>${gap(k)}</div>
+        ${lab ? `<div class="rv-extra"><span>مستهدف ${title} ${value(k, "target")}</span><span>الحضور ${value(k, "attendance")}</span><span>تسجيلنا ${value(k, "ours")}</span></div>` : paired ? `<div class="rv-extra"><span>إجمالي الدوري والتردد</span><span>SAP ${value("combined", "actual")}</span><span>التمريض ${value("combined", "logged")}</span>${gap("combined")}</div>` : ""}
+        </div></div>
+        <aside class="rv-team"><div class="rv-head"><h3>${icon("team")}تسجيلات الأفراد</h3><small>${title}</small></div>
+          <div class="rv-rows">${names || `<p class="rv-empty">${entry.logged == null ? "سجل التمريض غير متاح لهذا اليوم." : "لا توجد تسجيلات للأفراد في هذا النشاط."}</p>`}</div>
+          ${staff.some((r) => r.values[k][1]) ? "<small>العمل المشترك يدخل الإجمالي مرة واحدة.</small>" : ""}
+          ${staff.length > 5 ? `<button type="button" data-more>${expanded ? "عرض أقل" : "عرض باقي الأفراد"}</button>` : ""}
+          <div class="rv-sum">إجمالي التمريض ${value(k, "logged")}</div>
+        </aside>
+      </div>
+      ${
+        history
+          ? `<section class="rv-history"><div class="rv-head"><h3>${icon("chart")}${trend === "compare" ? "التنفيذ والتسجيل" : "تغيّر المستهدف"} <small>· ${trend === "compare" ? title : T.serviceNames[tgt]}</small></h3>
+      <div class="rv-choose"><button type="button" data-trend="compare" aria-pressed="${trend === "compare"}">التنفيذ</button><button type="button" data-trend="target" aria-pressed="${trend === "target"}">المستهدف</button></div></div>
+      <div class="rv-key">${tracks.map((t) => `<span>${t[2]}</span>`).join("")}</div>
+      ${history}</section>`
+          : ""
+      }
+      <div class="rv-note">${repeat ? "التردد لا يغلق استحقاق الدوري. " : ""}${lab ? "يُحسب صاحب التحليلين مرة واحدة في إجمالي الأفراد. " : ""}${entry.estimated ? "يشمل التنفيذ سجلات بتاريخ النتيجة. " : ""}${stock.mode === "estimated" ? "الرصيد تقديري من القوائم الحالية وتواريخ التنفيذ. " : ""}${stock.mode === "first" ? "هذه أول قراءة متاحة وقد تكون بعد بدء العمل. " : ""}${stock.mode === "missing" ? "لا يتوفر رصيد موثق. " : ""}${entry.logged == null || entry.actual == null ? "الشرطة تعني غياب المصدر. " : ""}اضغط على أي رقم لمراجعة مصدره.</div>
+    </section>`;
   }
+
   let showArchive = false,
     archivePage = 0;
   function renderArchive() {
@@ -290,7 +434,7 @@
         "المنطقة",
         "الخدمة",
         "المستهدف",
-        "حضور المستهدف",
+        "حضور المستهدف 06:30–10:00",
         "نوع الرصيد",
         "التوقيت",
         "المنفّذ أو حجز SAP",
@@ -332,6 +476,7 @@
     add("المستهدف والتنفيذ", rows);
     const keep = [...c.archive.values()].filter(
       (r) =>
+        r[8] !== "estimated" &&
         r[0] >= c.from &&
         r[0] <= c.to &&
         c.regions.some((b) =>
@@ -348,13 +493,19 @@
   let latestCache;
   window.__opmDailyLastDay = (scope, facts) => {
     if (mode !== "compare" || !session() || !(scope === "all" || model.areas.includes(scope))) return "";
+    facts = window.OPMYearReview?.adapt(facts) || facts;
     const key = [facts, team, scope, window.__singleTown?.() ? window.__banhaQalyoubSubFilter : "", today()];
     if (!latestCache || key.some((x, i) => x !== latestCache.key[i]))
       latestCache = { key, value: model.latest(...key) };
     return latestCache.value;
   };
   function reset() {
+    window.OPMYearReview?.reset();
     historyState.reset();
+    category = "survey";
+    labKind = "fit";
+    trend = "compare";
+    expanded = false;
     showArchive = false;
     archivePage = 0;
     report = latestCache = null;
@@ -437,6 +588,7 @@
       (!refresh && Date.now() - lastRead < (errors.length ? 60000 : 300000))
     )
       return;
+    window.OPMYearReview?.load(refresh);
     const ctrl = (request = new AbortController()),
       sid = token;
     const tasks = ["periodic", "initiative"];
@@ -573,8 +725,10 @@
       return;
     }
     void fetchDaily();
-    const facts = window.__opmExecutive.facts(),
-      labInfo = window.__opmGoogleAttendanceSource?.();
+    const baseFacts = window.__opmExecutive.facts();
+    const facts = window.OPMYearReview?.adapt(baseFacts) || baseFacts,
+      labInfo = facts.annual ? null : window.__opmGoogleAttendanceSource?.();
+    historyState.rebuild(facts);
     historyState.checkpoint(facts);
     void historyState.sync();
     const town = window.__singleTown?.() ? window.__banhaQalyoubSubFilter : "";
@@ -586,7 +740,14 @@
       const needsSAP = !(facts.input.sources?.periodic?.byUser && report.ready.periodic);
       if (needsSAP !== !!team.sap) chooseData();
     }
-    const audit = facts.input.snapshot?.audit || (labInfo?.loaded ? labInfo.auditRows : null);
+    if (facts.annual) {
+      ready.lab = !!facts.input.snapshot;
+      ready.ours = !!facts.input.snapshot?.audit;
+      ready.periodic = !!facts.input.sources?.periodic?.byUser;
+    }
+    const audit = facts.annual
+      ? facts.input.snapshot?.audit
+      : facts.input.snapshot?.audit || (labInfo?.loaded ? labInfo.auditRows : null);
     const key = [
       facts,
       team,
@@ -605,8 +766,11 @@
         current = null;
       else {
         const range = facts.lastLabRange;
-        const lab =
-          range?.from === from && range.to === to ? range.rows : window.__opmLabExecutive?.compare(from, to);
+        const lab = facts.annual
+          ? facts.annualRows
+          : range?.from === from && range.to === to
+            ? range.rows
+            : window.__opmLabExecutive?.compare(from, to);
         current = model.build({
           facts,
           team,
@@ -617,7 +781,7 @@
           to,
           scope: report.scope,
           town,
-          labFields: labInfo?.columns,
+          labFields: facts.annual ? undefined : labInfo?.columns,
           archive: historyState.map,
         });
         gapPage = 0;
@@ -649,6 +813,7 @@
       }
     }
     const stale =
+      facts.annualFailed ||
       facts.input.sources?.cached ||
       facts.input.sources?.error ||
       facts.input.snapshot?.info?.excel?.cached ||
@@ -660,6 +825,7 @@
     painted = nextPaint;
     const focus = root.contains(document.activeElement) ? document.activeElement?.dataset.focus : null;
     const scroll = root.querySelector(".dr-scroll")?.scrollLeft;
+    const opened = root.querySelector(".rv-fold")?.open;
     const open = root.querySelector(".dr-audit[open]");
     if (staffOnly) {
       const staff = root.querySelector(".dr-persons");
@@ -667,7 +833,16 @@
     } else
       root.innerHTML = current
         ? content(current, stale)
-        : '<p class="dr-alert">اختر فترة داخل ٢٠٢٦ لمقارنة تسجيلات الفريق.</p>';
+        : '<p class="dr-alert">اختر فترة داخل ٢٠٢٦ لمراجعة المستهدف والتنفيذ.</p>';
+    if (opened && root.querySelector(".rv-fold")) root.querySelector(".rv-fold").open = true;
+    const chosen = root.querySelector(".rv-col.chosen"),
+      plot = chosen?.parentNode;
+    if (plot && plot.scrollWidth > plot.clientWidth)
+      plot.scrollLeft =
+        chosen.getBoundingClientRect().left -
+        plot.getBoundingClientRect().left +
+        chosen.clientWidth / 2 -
+        plot.clientWidth / 2;
     if (open?.classList.contains("dr-audit") && root.querySelector(".dr-audit"))
       root.querySelector(".dr-audit").open = true;
     renderArchive();
@@ -771,14 +946,14 @@
       "يُعدّ كل شخص أتمّ الاستبيان مرة في يوم التنفيذ داخل المنطقة. يُستبعد غير المنفّذ.",
     ],
     fit: [
-      excelTab,
-      "تسجيلنا · FIT · تاريخ الحضور K",
-      "العينات المنفّذة في «تسجيلنا» بمؤشرات المناطق، بعد توحيد هوية الشخص ونوع العينة وتاريخ التنفيذ. لا تُعدّ الأنابيب المسلّمة فقط.",
+      "MOH · تابة MOH",
+      "موقف I وتاريخ التنفيذ J",
+      "استلام FIT مرة واحدة للشخص في اليوم. يُبيّن تفصيل اليوم إن استُخدم تاريخ النتيجة.",
     ],
     psa: [
-      excelTab,
-      "تسجيلنا · PSA · تاريخ الحضور K",
-      "عينات PSA المنفّذة في «تسجيلنا» بمؤشرات المناطق. تُحسب العينة مرة واحدة للشخص والنوع ويوم التنفيذ.",
+      "MOH · تابة MOH",
+      "موقف O وتاريخ التنفيذ P",
+      "سحب PSA مرة واحدة للشخص في اليوم. يُبيّن تفصيل اليوم إن استُخدم تاريخ النتيجة.",
     ],
     initiative: [
       "MOH · SAP_مبادرة_2026_AUTO",
@@ -827,9 +1002,7 @@
         " الحسابات المعتمدة فقط. قويسنا WAAHM63 وARAHMA01، بنها AMABDE33، قليوب AHUSSI10. تُستبعد الحسابات الأخرى والحجوزات المتعارضة.";
     } else if (!actual) {
       book = lab ? excelTab : "الطب المهني · " + book;
-      if (lab)
-        formula +=
-          " التاريخ K ومسؤول العيادة L. الطرفان من نفس التابة، والاختلاف في شروط العد ونسبة العينة للفريق.";
+      if (lab) formula += " التاريخ K ومسؤول العيادة L. المقارنة مع سجل المعمل في MOH.";
       else
         formula +=
           " التاريخ B، والمسؤول " +
@@ -1366,9 +1539,9 @@
 
     const outside = rows.slice(0, 6).filter((r) => r.outside);
     const allIssues = c.warnings.length + outside.length;
-    return `${board(c)}<div class="tg-divider">مقارنة الفترة · ${fmt(c.from)} – ${fmt(c.to)}</div>${header}${supplement(c)}
+    return `${board(c)}${supplement(c)}
     ${notes.length ? `<div class="dr-alert" role="status">${notes.map((msg) => `<div>${e(msg)}</div>`).join("")}</div>` : ""}
-    <div class="dr-main">${comparison(rows, diffKeys)}${detail(
+    <details class="rv-fold"><summary>تحليل الفترة وتفاصيل الأفراد · ${fmt(c.from)} – ${fmt(c.to)}</summary>${header}<div class="dr-main">${comparison(rows, diffKeys)}${detail(
       c,
       rows.find((r) => r.key === metric),
       byDay,
@@ -1383,10 +1556,10 @@
     ${c.warnings.map((w) => `<p>${fmt(w.date)} · ${labels[w.region] || "غير محدد"} · ${e(w.text)}</p>`).join("")}
     ${outside.map((m) => `<p>${m.title} · ${figure(m.outside, m.key, "logged", "", "", "", "outside")} خارج قائمة التمريض أو بدون اسم مطابق خلال الفترة.</p>`).join("")}
     <p>نطاق الفريق هو تمريض قويسنا وبنها. ${Object.values(team).some((t) => t.homeOnly) ? "توزيع السجلات حسب مقر التمريض." : "تُحدد المنطقة حسب مكان أداء العمل في السجل."} تُنسب تسجيلات ثناء لرامي وعلا لهشام.</p>
-    <p>يُقارن استلام FIT وسحب PSA بتسجيلنا من نفس تابة Excel_Sync. الفروق هنا تخص نسبة العينة للفريق وقواعد العد.</p>
+    <p>يُقارن استلام FIT وسحب PSA في Excel_Sync بسجل المعمل في MOH. تطابق الأعداد لا يؤكد تطابق هويات الحالات.</p>
     ${c.legacyBookings ? "" : `<p>الدوري والتردد حسب مستخدم SAP. قويسنا <bdi>WAAHM63 / ARAHMA01</bdi>، بنها <bdi>AMABDE33</bdi>، قليوب <bdi>AHUSSI10</bdi>.</p>`}
     </div>
-    </details>${table(c, byDay)}`;
+    </details>${table(c, byDay)}</details>`;
   }
   let exporting = false;
   async function exportData() {
@@ -1511,7 +1684,32 @@
       const b = ev.target.closest("button");
       if (!b || !session()) return;
       const data = b.dataset;
+      if (data.category || data.labkind || data.trend || "more" in data) {
+        if (data.category) category = data.category;
+        if (data.labkind) labKind = data.labkind;
+        if (data.trend) trend = data.trend;
+        expanded = "more" in data ? !expanded : false;
+        const prev = root.querySelector(".rv-board");
+        if (prev && current) {
+          prev.outerHTML = board(current);
+          renderArchive();
+          const chosen = root.querySelector(".rv-col.chosen"),
+            plot = chosen?.parentNode;
+          if (plot && plot.scrollWidth > plot.clientWidth)
+            plot.scrollLeft =
+              chosen.getBoundingClientRect().left -
+              plot.getBoundingClientRect().left +
+              chosen.clientWidth / 2 -
+              plot.clientWidth / 2;
+        }
+        return;
+      }
+      if ("pull" in data) {
+        void historyState.pull(day);
+        return;
+      }
       if ("arch" in data) {
+        b.setAttribute("aria-expanded", String(!showArchive));
         showArchive = !showArchive;
         root.querySelector(".tg-history").hidden = !showArchive;
         renderArchive();
@@ -1549,7 +1747,7 @@
         return;
       }
       if ("jump" in data) {
-        root.querySelector(".dr-persons")?.scrollIntoView({ block: "start" });
+        root.querySelector(".rv-team")?.scrollIntoView({ block: "center", behavior: "smooth" });
         return;
       }
       if (data.issues) {
@@ -1587,10 +1785,20 @@
         metric = data.metric;
         userMetric = true;
       }
+      if (data.day && current && !current.dates.includes(data.day) && b.closest(".tg-days")) {
+        const from = $("dailyOpDateFrom"),
+          to = $("dailyOpDateTo");
+        day = from.value = to.value = data.day;
+        to.dispatchEvent(new Event("change", { bubbles: true }));
+        return;
+      }
       if (data.day) day = data.day;
       if ("refresh" in data) {
         void fetchDaily(true);
-        historyState.checkpoint(window.__opmExecutive.facts(), true);
+        historyState.checkpoint(
+          window.OPMYearReview?.adapt(window.__opmExecutive.facts()) || window.__opmExecutive.facts(),
+          true,
+        );
         void historyState.sync(true);
       }
       sync();
@@ -1620,6 +1828,7 @@
     "dashboardTabChanged",
     "dashboardRegionChanged",
     "checkupSourcesUpdated",
+    "attendanceUpdated",
     "opmLabSnapshotUpdated",
   ])
     document.addEventListener(name, queue);
@@ -1645,6 +1854,7 @@
       sampleTimer = 0;
       if (!session() || document.hidden || !window.__opmExecutive?.facts) return;
       historyState.start();
+      if (window.OPMYearReview) return;
       historyState.checkpoint({
         input: {
           master: window.__ALL_DATA_MASTER,

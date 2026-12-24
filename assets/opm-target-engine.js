@@ -125,13 +125,13 @@ var OPMTargetEngine = (function () {
       k,
       +a,
       times[0],
-      h ? +h : null,
+      h && trim(r[11]) === "am1" ? +h : null,
       times[1],
-      h ? "verified" : "missing",
+      h && trim(r[11]) === "am1" ? "verified" : "missing",
       status,
       trim(r[9]) === "live" ? "live" : "archive",
       times[2],
-      "v1",
+      "am1",
     ];
   }
   function verify(map) {
@@ -266,12 +266,13 @@ var OPMTargetEngine = (function () {
         if (op !== "P10") return;
         const sec = clock(v[2]),
           tid = code(v[5]);
+        if (sec >= 0 && (sec < 23400 || sec > 36000)) return;
         if (sec < 0 || !tid || !/^\d{1,16}$/.test(s)) {
           invalid++;
           bad.add(d);
           return;
         }
-        if (sec < 22500) return;
+
         if (!punches.has(d)) punches.set(d, new Map());
         const m = punches.get(d),
           old = m.get(s);
@@ -280,7 +281,8 @@ var OPMTargetEngine = (function () {
         accepted++;
       }
     }
-    function finish() {
+    function finish(allowSwipes = false) {
+      const attendance = new Map();
       const active = new Map(),
         edits = new Map(),
         days = [...covered.keys()].map((x) => x.slice(0, 10)).sort();
@@ -298,14 +300,14 @@ var OPMTargetEngine = (function () {
       for (const key of covered.keys())
         if (!servicesPresent.has(key.split("|")[1])) fail("خدمة في التغطية بدون أي قائمة استحقاق.");
       const missingDevices = new Set();
-      for (const d of [...new Set([...days, ...edits.keys()])].sort()) {
+      for (const d of [...new Set([...days, ...edits.keys(), ...punches.keys()])].sort()) {
         for (const [s, b, k, inc] of edits.get(d) || []) {
           const key = s + "|" + k + "|" + b,
             n = (active.get(key) || 0) + inc;
           if (n) active.set(key, n);
           else active.delete(key);
         }
-        if (!days.includes(d)) continue;
+        if (!days.includes(d) && !punches.has(d)) continue;
         const present = new Map();
         for (const [s, p] of punches.get(d) || []) {
           const found = new Set(
@@ -313,7 +315,7 @@ var OPMTargetEngine = (function () {
               if (devices.has(t)) return devices.get(t);
               const codes = sites.filter((b) => new RegExp("(^|[^A-Z])" + b + "([^A-Z]|$)").test(t));
               if (codes.length === 1) return codes[0];
-              if (sites.includes(site(t))) return site(t);
+              if (site(t) === "OTHER" || sites.includes(site(t))) return site(t);
               missingDevices.add(t);
               return "";
             }),
@@ -325,6 +327,8 @@ var OPMTargetEngine = (function () {
           }
           present.set(s, [...found][0]);
         }
+        if (!bad.has(d) && present.size) attendance.set(d, present);
+        if (!days.includes(d)) continue;
         const counts = new Map(),
           seen = new Map();
         for (const k of services) {
@@ -344,7 +348,7 @@ var OPMTargetEngine = (function () {
               "reconstructed",
               "archive",
               "",
-              "v1",
+              "am1",
             ]);
         }
         function add(s, b, k) {
@@ -368,10 +372,10 @@ var OPMTargetEngine = (function () {
         }
         for (const r of counts.values()) put(totals, r);
       }
-      if (!totals.size)
+      if (!totals.size && !allowSwipes)
         fail("الحضور وحده لا يحدد الاستحقاق. أرفق قوائم الاستحقاق والتغطية أو الأرصدة اليومية.");
       verify(totals);
-      return { rows: [...totals.values()], invalid, accepted, unknown: missingDevices.size };
+      return { attendance, rows: [...totals.values()], invalid, accepted, unknown: missingDevices.size };
     }
     return { read, finish };
   }
