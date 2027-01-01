@@ -1,5 +1,5 @@
 // Public application shell only. API replies, sheet data and session state never enter this cache.
-const OPM_SHELL_REVISION = "e111763217cca4a5";
+const OPM_SHELL_REVISION = "ea0241ed51a5cf9e";
 const OPM_STARTUP_ASSETS = [
   "assets/cairo-arabic.woff2?v=748022f50c42",
   "assets/cairo-latin-ext.woff2?v=da6ada83c3a8",
@@ -8,14 +8,14 @@ const OPM_STARTUP_ASSETS = [
   "assets/opm-2027-config.js?v=1aad87226e02",
   "assets/opm-2027-rules.js?v=5c9d6d25ad65",
   "assets/opm-2027.css?v=8cc1dc363245",
-  "assets/opm-2027.js?v=e83fb388e974",
+  "assets/opm-2027.js?v=7d3b0eaaef31",
   "assets/opm-39e9b8cfb18c.webp?v=39e9b8cfb18c",
   "assets/opm-5ecf1d8a2df9.avif?v=332217e4bb9d",
   "assets/opm-97612e96e519.webp?v=97612e96e519",
   "assets/opm-annual-review.js?v=168e89dd084e",
   "assets/opm-chat.js?v=9f733a22a2de",
   "assets/opm-collector-27.css?v=2a77b007058d",
-  "assets/opm-collector-27.js?v=902a71c60ceb",
+  "assets/opm-collector-27.js?v=158e94e95c8c",
   "assets/opm-daily-model.js?v=2bd921fcd0c2",
   "assets/opm-daily.css?v=c3f4ee21d76f",
   "assets/opm-daily.js?v=38d0580acf0c",
@@ -66,7 +66,7 @@ const OPM_CORE_ASSETS = [
   "assets/opm-2027-rules.js?v=5c9d6d25ad65",
   "assets/opm-nursing-rules.js?v=e0f85e7dc3f8",
   "assets/opm-2027.css?v=8cc1dc363245",
-  "assets/opm-2027.js?v=e83fb388e974"
+  "assets/opm-2027.js?v=7d3b0eaaef31"
 ];
 const root = new URL("./", self.registration.scope);
 const home = new URL("index.html", root).href;

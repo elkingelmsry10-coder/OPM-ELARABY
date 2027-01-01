@@ -1129,7 +1129,7 @@
     if(collectorAsset27)return collectorAsset27;
     collectorAsset27=new Promise((resolve,reject)=>{
       const script=document.createElement("script");
-      script.src="assets/opm-collector-27.js?v=902a71c60ceb";
+      script.src="assets/opm-collector-27.js?v=158e94e95c8c";
       const failed=()=>{script.remove();collectorAsset27=null;reject(Error("تعذّر تحميل أداة المعمل."));};
       script.onload=()=>window.OPM27V20Collector?resolve(window.OPM27V20Collector):failed();
       script.onerror=failed;
