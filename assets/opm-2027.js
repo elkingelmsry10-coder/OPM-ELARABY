@@ -505,6 +505,8 @@
     window.__OPM_QNS_V9_API__?.refresh();
   }
   function readEvents(force = false) {
+    // The active lab view already returns the same cross-year verified events.
+    if(document.body.dataset.activeTab==="dailyLab")return Promise.resolve();
     const day = R.cairo();
     if (!auth() || (!force && Date.now() - labEventsAt < 90000)) return;
     const scope = region(), key = JSON.stringify([tick, scope, day]);
@@ -1071,15 +1073,18 @@
   async function comparison(seq,reset=true){
     labRead?.abort();
     const controller=labRead=new AbortController();
+    pendingEvents?.controller.abort();pendingEvents=null;eventRead++;
+    let timeoutHit=false;
+    const deadline=setTimeout(()=>{timeoutHit=true;controller.abort();},45000);
     const request=++labQuery,yr=year("lab"),panel=$("dailyLabPanel"),notice=$("labNotice");
     const valid=()=>auth() && seq===labSeq && request===labQuery && document.body.dataset.activeTab==="dailyLab" && !!notice?.isConnected;
-    if(nursing() || !valid())return false;
+    if(nursing() || !valid()){clearTimeout(deadline);return false;}
     $("orderPath27")?.replaceChildren();
     panel.classList.add("labPairPending");
     notice.hidden=false;notice.textContent="جارٍ التحقق من تسجيلنا وتسجيل المعمل…";
     try{
       // Start the authorized read while the interface modules initialize.
-      const packet=await call("labView",{year:yr,region:region()},controller.signal);
+      const packet=await call("labView",{year:yr,region:region(),compact:true},controller.signal);
       if(!valid())return false;
       if(!window.__labYearFeed || !window.__mohLab?.yearView){
         await new Promise(resolve=>{
@@ -1094,6 +1099,7 @@
       if(!valid())return false;
       const feed=window.__labYearFeed;
       if(!feed||!window.__mohLab?.yearView)throw Error("تعذّر تجهيز المقارنة.");
+      if(timeoutHit)throw Error("استغرقت قراءة المعمل وقتًا طويلًا. أعد المحاولة.");
       if(!await feed.begin(yr,()=>comparison(seq,false),valid))return false;
       if(!valid())return false;
       if(packet.year!==yr || !["sync excel","sync excel 2027"].includes(packet.source) || (yr===2026 && packet.source!=="sync excel"))
@@ -1107,14 +1113,18 @@
         else {eventsStamp27="";R.updateEvents([],false);labEventsAt=0;orderReadNotice27("failed");}
       }
       const label=panel.querySelector(":scope > .muted");
-      if(label)label.textContent="تاريخ تسجيلنا في "+packet.source+" هو مرجع المقارنة. يظهر تاريخ المعمل لكل تحليل مطابق.";
-      if(!await feed.show(packet,reset,valid) || !valid())return false;
+      if(label)label.textContent="تاريخ تسجيلنا في "+(packet.source==="sync excel 2027"?"Excel_Sync_2027":"Excel_Sync")+" هو مرجع المقارنة. يظهر تاريخ المعمل لكل تحليل مطابق.";
+      for(let attempt=0;attempt<2;attempt++){
+        try{if(!await feed.show(packet,reset,valid) || !valid())return false;break;}
+        catch(e){if(attempt===0&&valid()&&/تغيّر.*المطابقة/.test(e.message))continue;throw e;}
+      }
       mountContinuity(packet,valid);
       notice.hidden=true;notice.textContent="";
       panel.classList.remove("labPairPending");
       return true;
     }catch(e){
       if(valid()){
+        if(timeoutHit)e=Error("استغرقت قراءة المعمل وقتًا طويلًا. أعد المحاولة.");
         window.__labYearFeed?.fail(e.message);
         eventsStamp27="";R.updateEvents([],false);labEventsAt=0;orderReadNotice27("failed");
         document.dispatchEvent(new CustomEvent("opm27OrdersUpdated"));
@@ -1124,6 +1134,7 @@
       }
       return false;
     }finally{
+      clearTimeout(deadline);
       if(labRead===controller)labRead=null;
     }
   }
