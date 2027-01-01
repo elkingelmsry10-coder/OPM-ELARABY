@@ -2281,6 +2281,9 @@ try {
         completedInitiative: "منفذ المبادرة · جميع التواريخ",
         completedPeriodic: "منفذ الكشف الدوري · جميع التواريخ",
         issues: "مراجعة البيانات",
+        dateIssues: "مراجعة التواريخ الفعلية",
+        evidenceIssues: "توثيق تنفيذ غير مكتمل",
+        statusIssues: "مراجعة موقف التنفيذ",
         all: "كل العمالة",
       },
       k = {
@@ -2584,9 +2587,20 @@ try {
       outside: "غير مستهدف",
       unknown: "غير متاح",
     };
+    // A missing execution field is a source/evidence gap, not a malformed
+    // date. Keep all review records out of confirmed execution and distinguish
+    // the actionable date, status and evidence categories in the UI.
+    function reviewKind27(data) {
+      if (["date","evidence","status"].includes(data.reviewKind)) return data.reviewKind;
+      const reason=String(data.reason || "");
+      if (/تاريخ الإنشاء لا يثبت التنفيذ|لا يوجد دليل كاف|لا يوجد تاريخ قياس صالح أو تأكيد بعدم التنفيذ|تم بلا تاريخ تنفيذ موثق|تاريخ التنفيذ غير متاح|تاريخ التنفيذ غير مؤكد/.test(reason))return "evidence";
+      if (/حالة|موقف/.test(reason))return "status";
+      if (/تاريخ|اليوم والشهر|السنة تخالف|تعارض أعمدة التنفيذ|التنفيذ مؤرخ/.test(reason))return "date";
+      return "evidence";
+    }
     function z(row, today) {
       const sap = a(row.sap),
-        issues = [];
+        issues = [], issueKinds=new Set();
       function service(key, label) {
         const src = k.sources[key],
           item = src.bySap.get(sap);
@@ -2597,14 +2611,19 @@ try {
         data.raw = statusLabels[data.state];
         data.issues = [];
         data.needed = ["carry", "pending", "due"].includes(data.state);
-        if (data.state === "review") issues.push(label + " · " + (data.reason || "تاريخ التنفيذ غير مؤكد"));
+        if (data.state === "review") {
+          const kind=reviewKind27(data);
+          data.reviewKind=kind;issueKinds.add(kind);
+          data.raw=kind==="evidence"?"توثيق غير مكتمل":kind==="status"?"موقف يحتاج مراجعة":statusLabels.review;
+          issues.push(label + " · " + (data.reason || "دليل التنفيذ غير مؤكد"));
+        }
         return data;
       }
       return {
         initiative: service("initiative", "المبادرة"),
         periodic: service("periodic", "الدوري"),
         hearing: service("hearing", "السمعيات"),
-        issues,
+        issues,issueKinds:[...issueKinds],
       };
     }
     function K(e) {
@@ -2780,6 +2799,7 @@ try {
             needPeriodic: g,
             needHearing: h,
             issues: u.issues,
+            issueKinds: u.issueKinds,
             search: "",
             searchRaw: "",
           },
@@ -2895,6 +2915,9 @@ try {
           return e.donePeriodicToday;
         case "doneHearing":
           return e.hearing.target && e.hearing.done;
+        case "dateIssues": return e.issueKinds.includes("date");
+        case "evidenceIssues": return e.issueKinds.includes("evidence");
+        case "statusIssues": return e.issueKinds.includes("status");
         case "issues":
           return e.issues.length > 0 && (!k.issueFilter || e.issues.includes(k.issueFilter));
         default:
@@ -3452,7 +3475,15 @@ try {
             t = "all" === e ? "كل المواقع" : String(e).replace(/_/g, " "),
             n = k.sources || S(),
             i = n.cached || !!n.error,
-            o = k.model.filter((e) => e.issues.length).length,
+            // Count rows in exactly the same visible scope as the category
+            // filter. Each employee may be in more than one category.
+            issueGroups=[
+              ["date","dateIssues","ملاحظات التواريخ","تاريخ مُدخل ناقص أو غير صالح أو متعارض"],
+              ["evidence","evidenceIssues","توثيق تنفيذ غير مكتمل","تاريخ إنشاء أو قرينة لا تثبت التنفيذ، وليس خطأ في التاريخ"],
+              ["status","statusIssues","ملاحظات موقف التنفيذ","تعارض أو نقص في إثبات حالة التنفيذ"],
+            ].map(([kind,mode,label,tip])=>({
+              mode,label,tip,count:k.model.filter(row=>row.issueKinds.includes(kind)).length
+            })),
             a = [
               ["periodic", "الدوري"],
               ["initiative", "المبادرة"],
@@ -3475,13 +3506,11 @@ try {
                 );
               })
               .join(""),
-            s = o
-              ? '<button type="button" class="ck6-issues-pill" data-ckx-mode="issues" aria-pressed="' +
-                (!k.bookingType && "issues" === k.mode) +
-                '" title="عرض حالات تحتاج مراجعة التواريخ">ملاحظات تواريخ (' +
-                p(o) +
-                ")</button>"
-              : "",
+            s = issueGroups.filter(group=>group.count>0).map(group=>
+              '<button type="button" class="ck6-issues-pill" data-ckx-mode="'+group.mode+'" aria-pressed="' +
+              (!k.bookingType && group.mode===k.mode) +
+              '" title="'+r(group.tip)+'">'+r(group.label)+' ('+p(group.count)+')</button>'
+            ).join(""),
             d = !k.bookingType && "present" === k.mode,
             l =
               '<button type="button" class="ck6-present-pill' +
