@@ -280,7 +280,7 @@ try {
       );
     }
     async function g() {
-      if(window.__labYearFeed?.active){if(b())Q();return;}
+      if(window.__labYearFeed?.active){if(b()&&!window.__labYearFeed.pending)Q();return;}
       (await f(), b() && (Q(), !o.loaded && U(!1)));
     }
     const v = (e) => String(e ?? "").trim(),
