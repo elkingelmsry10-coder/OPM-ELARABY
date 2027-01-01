@@ -7752,6 +7752,9 @@ try {
     function q(e = !1) {
       if (!i() || O) return [];
       if (!e && "journey" === document.body.dataset.activeTab) return [];
+      // Explicit refresh of every source must also re-read complete feeds.
+      // Existing queued/running work is joined, never started in parallel.
+      if(e)return requestedSources(true).filter(key=>R.has(key)||A(key).every(source=>!C[source]?.()?.loading)).map(key=>I(key,undefined,true));
       const t = requestedSources(e).filter(
         (t) =>
           !R.has(t) &&
@@ -7787,6 +7790,7 @@ try {
       return (
         (f = Promise.allSettled([
           ...e,
+          window.__opmRefreshOrderEvents27?.(),
           window.__opmChangeWatcher?.tick?.({ force: !0 }),
           window.checkForDataUpdates?.({ showChecking: !0, applyNow: !0 }),
         ])

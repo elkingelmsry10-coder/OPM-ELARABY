@@ -479,7 +479,22 @@
     labTool,
     labEventsAt = 0;
   let pendingEvents,eventsStamp27="";
+  function orderReadNotice27(phase) {
+    const panel=$("overviewPanel"), anchor=panel?.querySelector(".overview-analysis");
+    if(!panel || !anchor)return;
+    let notice=$("opmOrderReadNotice27");
+    if(!phase || !auth() || nursing()) {notice?.remove();return;}
+    if(!notice){
+      notice=document.createElement("p");notice.id="opmOrderReadNotice27";
+      notice.className="o27-note";notice.setAttribute("role","status");
+      anchor.before(notice);
+    }
+    notice.textContent=phase==="loading"
+      ? "جارٍ التحقق من تسجيلات المعمل. الأرقام المرتبطة بالتسجيل لم تُؤكد بعد."
+      : "تعذّر تأكيد تسجيلات المعمل. أرقام التسجيل والنتائج المرتبطة به غير مؤكدة؛ أعد التحديث.";
+  }
   function installEvents(events) {
+    orderReadNotice27("");
     const fingerprint=JSON.stringify(events);
     if(R.loaded && fingerprint===eventsStamp27){labEventsAt=Date.now();return;}
     eventsStamp27=fingerprint;
@@ -498,6 +513,7 @@
     const seq = ++eventRead;
     pendingEvents?.controller.abort();
     const controller=new AbortController();
+    if(!R.loaded)orderReadNotice27("loading");
     const promise = call("events", { region: scope },controller.signal).then(res => {
       if (res.incomplete || !Array.isArray(res.events)) throw Error("تعذّر تأكيد سجل المعمل.");
       if (seq === eventRead) installEvents(res.events);
@@ -505,6 +521,7 @@
       if (seq === eventRead) {
         eventsStamp27="";R.updateEvents([], false);
         labEventsAt = Date.now();
+        orderReadNotice27("failed");
         document.dispatchEvent(new CustomEvent("opm27OrdersUpdated"));
       }
     }).finally(() => {
@@ -513,6 +530,12 @@
     pendingEvents = { key, promise, controller };
     return promise;
   }
+  window.__opmRefreshOrderEvents27=()=>{
+    if(!auth() || nursing())return Promise.resolve(false);
+    const key=JSON.stringify([tick,region(),R.cairo()]);
+    if(pendingEvents?.key===key)return pendingEvents.promise;
+    return readEvents(true);
+  };
   let labQuery=0,labRead=null;
   function stopComparison(invalidate=false) {
     ++labQuery;
@@ -1081,7 +1104,7 @@
       if(packet.eventsComplete!==undefined){
         eventRead++; pendingEvents?.controller.abort();pendingEvents=null;
         if(packet.eventsComplete===true && Array.isArray(packet.events))installEvents(packet.events);
-        else {eventsStamp27="";R.updateEvents([],false);labEventsAt=0;}
+        else {eventsStamp27="";R.updateEvents([],false);labEventsAt=0;orderReadNotice27("failed");}
       }
       const label=panel.querySelector(":scope > .muted");
       if(label)label.textContent="تاريخ تسجيلنا في "+packet.source+" هو مرجع المقارنة. يظهر تاريخ المعمل لكل تحليل مطابق.";
@@ -1093,7 +1116,7 @@
     }catch(e){
       if(valid()){
         window.__labYearFeed?.fail(e.message);
-        eventsStamp27="";R.updateEvents([],false);labEventsAt=0;
+        eventsStamp27="";R.updateEvents([],false);labEventsAt=0;orderReadNotice27("failed");
         document.dispatchEvent(new CustomEvent("opm27OrdersUpdated"));
         const retry=document.createElement("button");
         retry.textContent="إعادة المحاولة";retry.onclick=()=>comparison(seq);
@@ -1688,6 +1711,7 @@
     eventRead++;
     labEventsAt = 0;
     eventsStamp27="";R.updateEvents([], false);
+    orderReadNotice27("");
     closeService();
     $("opmOccupationalNav").hidden = !id || role() === "qc";
     if (!id) {
@@ -1754,7 +1778,7 @@
       redrawYear("chronic");
       labPage();
       readEvents(true);
-    } else if (document.body.dataset.activeTab === "tests") readEvents();
+    } else if (["overview","tests","regionalDaily"].includes(document.body.dataset.activeTab)) readEvents();
   }
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) clock();
