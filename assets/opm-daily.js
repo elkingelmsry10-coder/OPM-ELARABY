@@ -10,6 +10,52 @@
   root.hidden = true;
   root.setAttribute("aria-label", "المستهدف والتنفيذ");
   panel.querySelector(".regional-controls").after(root);
+  const reading=document.createElement("div");
+  reading.id="opmDailySourceStatus";
+  reading.hidden=true;
+  reading.setAttribute("role","status");
+  root.before(reading);
+  const sourceTimes=new WeakMap();
+  document.addEventListener("checkupSourcesUpdated",ev=>{
+    const data=ev.detail;
+    if(data?.loaded&&!data.cached&&!data.error)sourceTimes.set(data,Date.now());
+  });
+  const context27=()=>JSON.stringify([session(),window.__dashboardRegion||"all",window.__regionBasis,
+    window.__singleTown?.()?window.__banhaQalyoubSubFilter:""]);
+  let lastContext27="";
+  function selected27(c){
+    if(!c)return false;
+    const end=today()>"2027-12-31"?"2027-12-31":today();
+    return c.scope===($("dailyOpRegion").value||"all") &&
+      (c.from||"2027-01-01")===($("dailyOpDateFrom").value||"2027-01-01") &&
+      (c.to||end)===($("dailyOpDateTo").value||end);
+  }
+  function readStatus(enabled){
+    const selected=$("dailyOpRegion").value||"all";
+    const start=$("dailyOpDateFrom").value||"2027-01-01";
+    const end=$("dailyOpDateTo").value||(today()>"2027-12-31"?"2027-12-31":today());
+    const switching=enabled&&!!current&&(current.from!==start||current.to!==end||
+      current.scope!==selected||current.town!==(window.__singleTown?.()?window.__banhaQalyoubSubFilter:""));
+    const wait=enabled&&(!current||switching);
+    root.toggleAttribute("data-scope-changing",!!switching);
+    if(switching){
+      root.setAttribute("inert","");
+      root.setAttribute("aria-busy","true");
+    }
+    else {root.removeAttribute("inert");root.removeAttribute("aria-busy");}
+    const annual=window.__CHECKUP_EXECUTION_STATE__;
+    const activeRead=enabled&&!!annual?.loading,at=sourceTimes.get(annual);
+    const status=wait?"جارٍ تجهيز كشف العيادة ومقارنة سجلات المناطق…":
+      enabled&&buildJob?"جارٍ تحديث الأرقام · تظهر آخر قراءة سليمة":
+      activeRead?(at?"تحديث حجوزات العيادة · آخر قراءة "+new Date(at).toLocaleString("ar-EG",{timeZone:"Africa/Cairo"}):"جارٍ التحقق من حجوزات العيادة…"):"";
+    const info=buildFailed?"تعذّر تجهيز البيانات. "+(current?"تظهر آخر قراءة مؤكدة. ":"")+"أعد التحديث.":status;
+    if(reading.textContent!==info)reading.textContent=info;
+    reading.hidden=!info;
+    if(wait)bar.querySelector("[data-refresh]").disabled=true;
+  }
+  for(const id of ["dailyOpRegion","dailyOpDateFrom","dailyOpDateTo"])
+    $(id).addEventListener("change",()=>{if(current&&visible()&&session()){closeProof();readStatus(true);} queue();});
+  panel.addEventListener("click",ev=>{if(ev.target.closest("[data-daily-preset]")){if(current&&visible()&&session()){closeProof();readStatus(true);}queue();}});
   const e = (v) =>
     String(v ?? "").replace(
       /[&<>"']/g,
@@ -18,23 +64,22 @@
   const n = (v) => (v == null ? "—" : v.toLocaleString("en-US"));
   const fmt = (d) => (d ? d.split("-").reverse().join("/") : "—");
   const short = (d) => d.slice(5).split("-").reverse().join("/");
-  const today = () =>
-    new Intl.DateTimeFormat("en-CA", {
+  const calendar = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Africa/Cairo",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(new Date());
+    });
+  const today=()=>calendar.format(new Date());
   const cols = [
     "استبيانات",
     "FIT",
     "PSA",
     "P1",
     "P2",
-    "حجز دوري",
+    "الدوري المسجل",
     "التردد",
-    "إجمالي الدوري والتردد",
-    "حجز المبادرة",
+    "تسجيل المبادرة · M",
   ];
   const { labels, fields } = model;
   const paths = {
@@ -44,7 +89,6 @@
     periodic: "M4 5h16v16H4zM8 3v5m8-5v5M4 11h16m-11 5 2 2 4-4",
     repeat: "M3 12h4l3-8 4 16 3-8h4",
     initiative: "M12 21 4 13C-2 6 6 0 12 7 18 0 26 6 20 13zM9 12h6m-3-3v6",
-    combined: "M4 7h16M4 17h16",
     refresh: "M20 10a8 8 0 1 0-2 7M20 4v6h-6",
     chart: "M3 19h18M6 15v-4m6 4V4m6 11V8",
     list: "M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1",
@@ -68,7 +112,19 @@
     <button type="button" data-jump>${icon("list")}الأفراد</button>
     <button type="button" data-refresh title="تحديث التسجيلات" aria-label="تحديث التسجيلات">${icon("refresh")}<span>تحديث</span></button></div>`;
   panel.querySelector(".regional-controls").prepend(bar);
-  let issueKind = "all",
+  const globalControls=document.querySelector("#dashboardMain .nova-context");
+ if(globalControls){
+   const disclosure=document.createElement("button");
+   disclosure.type="button";disclosure.dataset.sourcesToggle="";
+   disclosure.setAttribute("aria-expanded","false");
+   disclosure.innerHTML=icon("list")+"المصادر";
+   disclosure.title="إظهار حالة تحديثات الموقع وفلاتر الصفحة";
+   disclosure.addEventListener("click",()=>{
+     disclosure.setAttribute("aria-expanded",String(disclosure.getAttribute("aria-expanded")!=="true"));
+   });
+   bar.querySelector(".dr-actions").prepend(disclosure);
+ }
+ let issueKind = "all",
     userMetric = false;
   let token = "",
     request = null,
@@ -89,11 +145,14 @@
   let renderFrame = 0,
     painted = null,
     dataKey = null;
+  let buildJob=null,sourceEpoch=0,firstDefer=false;
+  const modelCache=[];
+  const sameKey=(a,b)=>!!a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
   const session = () =>
     document.documentElement.dataset.elAuthRole === "admin" &&
-    !document.documentElement.classList.contains("el-auth-locked") &&
+    !document.documentElement.matches(".el-auth-locked,.opm-opening") &&
     window.__opmAuthToken?.()
-      ? String(window.__opmAuthSid?.() || window.__opmAuthToken())
+      ? String(window.__opmAuthSid?.() || "")
       : "";
   const active = () =>
     document.body.dataset.activeTab === "regionalDaily" &&
@@ -104,6 +163,8 @@
     mode === "compare" && !!session() && (scope === "all" || model.areas.includes(scope));
   const T = window.OPMTargets;
   const historyState = T.create({ session, today, changed: queue, esc: e, n, fmt });
+  window.opmExecutivePending27 = () => !!(active() && (window.__opmExecutive?.pending ||
+    visible() && (historyState.busy || historyState.rebuilding || request || stock?.ctrl || buildJob || window.OPMYearReview?.pending)));
   const kinds = {
     target: "المستهدف الكلي",
     attendance: "مستهدف الحضور",
@@ -116,10 +177,11 @@
   function titleOf(k, f) {
     if (f === "attendance" && k !== "periodic") return "حضور أولوية أولى";
     if (f === "actual")
-      return ["psa", "fit"].includes(k) ? "تسجيل المعمل" : k === "survey" ? "المنفّذ" : "حجز SAP";
+      return ["psa", "fit"].includes(k) ? "تسجيل المعمل المطابق لتسجيلنا" : k === "survey" ? "المنفّذ" : "حجز SAP";
     return kinds[f];
   }
   function targetExplanation(c, date, k, f) {
+    if(!c.days.has(date))return [serviceLabel(k)+" · "+titleOf(k,f),"<section><p>لا توجد قراءة لهذا اليوم.</p></section>"];
     const data = T.getDay(c, date),
       r = data[k],
       lab = k === "fit" || k === "psa";
@@ -186,23 +248,23 @@
       }
     } else if (lab && f === "ours") {
       source = window.OPMYearReview ? "MOH · " + window.OPMYearReview.labSource : excelTab;
-      rule = "حالات تسجيلنا بعد مطابقة الهوية وتاريخ العينة، من دون قصرها على أسماء فريق التمريض.";
+      rule = "تسجيلات التمريض المؤكدة بتاريخها وطلبها، من دون قصرها على أسماء فريق التمريض.";
     } else if (lab && f === "actual") {
       source = "MOH · تابة MOH";
       rule =
         (k === "fit" ? "FIT · موقف I وتاريخ تنفيذ J" : "PSA · موقف O وتاريخ تنفيذ P") +
-        " · كل تحليل مسجّل مرة للشخص في يوم التنفيذ، سواء ظهرت النتيجة أم لا. لا يدخل تسليم العبوة وحده.";
+        " · تُحسب مطابقة المعمل لنفس العينة والمجموعة ويوم تسجيل التمريض فقط. يستبعد المعمل فقط وغير المطابق، وتسليم العبوة وحده.";
       extra = r.estimated
         ? "يشمل " + n(r.estimated) + " سجلًا مؤرخًا بيوم النتيجة لغياب تاريخ التنفيذ، كما في مؤشرات المناطق."
         : "";
     } else if (f === "diff") {
-      source = (lab ? "تسجيل المعمل" : k === "survey" ? "المنفّذ" : "حجز SAP") + " − تسجيل التمريض";
+      source = (lab ? "تسجيل المعمل المطابق لتسجيلنا" : k === "survey" ? "المنفّذ" : "حجز SAP") + " − تسجيل التمريض";
       rule =
         r.diff == null
           ? "لا يُحسب الفرق قبل وصول الطرفين."
           : n(r.actual) + " − " + n(r.logged) + " = " + n(r.diff);
       extra =
-        "العدد الموجب يعني نقصًا في تسجيل التمريض والسالب يعني زيادة. تطابق الأعداد وحده لا يثبت تطابق أسماء الحالات.";
+        "عند التحاليل، السالب هو عدد تسجيلاتنا غير المطابقة (المطابق − تسجيلنا). في الأنشطة الأخرى الموجب يعني نقصًا في تسجيل التمريض والسالب يعني زيادة.";
     } else {
       const desc = describe(c, k, f !== "logged");
       source = desc[0];
@@ -225,169 +287,661 @@
       `<section class="dr-src-${f === "logged" ? "l" : "a"}"><h3>${e(source)}<b>${n(r[f])}</b></h3><p>${e(rule)}</p>${extra ? `<p class="dr-reason">${e(extra)}</p>` : ""}</section>`,
     ];
   }
-  let category = "survey",
+  let category = "all",
     labKind = "fit",
     trend = "compare",
     expanded = false;
-  function board(c) {
-    const cats = [
-      ["survey", "الاستبيانات", "survey"],
-      ["lab", "التحاليل", "psa"],
-      ["periodic", "الكشف الدوري", "periodic"],
-      ["repeat", "التردد", "repeat"],
+  // A person contributes once per Cairo performance date. The two operational comparisons
+  // have independent denominators and are never summed to infer people.
+  const sumKnown=(a,b)=>a==null||b==null?null:a+b;
+  const serviceLabel=k=>({samples:"إجمالي العينات FIT / PSA",clinicTotal:"كشف العيادة",initiative:"المبادرة"}[k]||T.serviceNames[k]);
+
+  // Booking and M have independent coverage. Show verified observations even
+  // when the other side is missing, never a net for an incomplete range.
+  function initiativePeriod(c,group){
+    const a=c.coverage(group,"initiative","actual"),l=c.coverage(group,"initiative","counts");
+    const unresolved=group.some(row=>c.unresolved27(row,"initiative","actual")||c.unresolved27(row,"initiative","counts"));
+    const matches=group.filter(row=>c.total([row],"initiative","counts")!=null&&c.total([row],"initiative","actual")!=null).length;
+    const exact=!!group.length&&matches===group.length&&!unresolved&&!a.partial&&!l.partial;
+    return {actual:a.value,logged:l.value,exact,diff:exact?a.value-l.value:null,
+      coverage:!exact&&(a.count>0||l.count>0),unresolved,matches,size:group.length,a,l,
+      aLast:a.last,lLast:l.last,matchedDiff:null};
+  }
+  function* initiativePeople(c,byRegion){
+    const result=[],worked=new Set();
+    for(const region of c.regions){
+      const byId=new Map();
+      for(const row of byRegion.get(region)){
+        if(c.total([row],"initiative","counts")==null)continue;
+        for(const [id] of row.initiativeActors||[]){
+          const pair=c.initiativeStaffPair(row,id);
+          if(!pair)continue;
+          const value=byId.get(id)||[null,null];
+          for(const i of [0,1])if(pair[i]!=null)value[i]=(value[i]??0)+pair[i];
+          byId.set(id,value);
+          worked.add(id);
+        }
+      }
+      for(const person of c.people){
+        const pair=byId.get(person.id);
+        if(pair)result.push({region,person,values:{initiative:pair}});
+      }
+      yield;
+    }
+    for(const person of c.people){
+      const region=c.rosterRegion27?.(person);
+      if(!worked.has(person.id)&&c.regions.includes(region))result.push({region,person,values:{initiative:null}});
+    }
+    return result;
+  }
+  function initiativeDetails(c,group,total,when,area){
+    const line=(text,value)=>'<div class="dr-line"><span>'+text+'</span><bdi>'+value+'</bdi></div>';
+    const value=(v,side)=>v==null?"غير متاح":figure(v,"initiative",side,when,area);
+    const sections=[
+      '<section class="dr-src-a"><h3>حجز SAP '+value(total.actual,"actual")+'</h3>',
+      '<p>MOH · SAP_مبادرة_2027_AUTO</p><p>حسب حساب الحجز المعتمد وتاريخ '+e(c.initiativeDateField||"الحجز")+
+      '. يُستبعد الحجز المتعارض أو غير المنسوب. الحجز وحده لا يثبت تقديم الرعاية.</p></section>',
+      '<section class="dr-src-l"><h3>تسجيل التمريض '+value(total.logged,"logged")+'</h3>',
+      '<p>الطب المهني · المبادرات · M</p><p>مبادرة الأمراض المزمنة حسب التاريخ B والمنطقة C والمسؤول E. الاستبيان F والمراجعات H خارج هذا العدد. المشترك يُحسب مرة واحدة في إجمالي الفريق.</p>',
+      traceParts(c,group,"initiative",false,total.logged),'</section>',
+      total.exact?line("فرق الأعداد · حجز SAP ناقص التمريض",n(total.diff)):
+      '<p class="dr-reason">بيانات ناقصة أو غير محسومة. يظهر المتاح لكل مصدر على حدة دون احتساب الفرق.</p>',
+      '<p>الفرق بين عددين لا يثبت تطابق أشخاص أو إتمام رعاية.</p>'
     ];
-    const { dates } = c,
-      idx = dates.indexOf(day),
-      data = T.getDay(c, day),
-      lab = category === "lab",
-      repeat = category === "repeat";
-    const k = lab ? labKind : category,
-      tgt = repeat ? "periodic" : category,
-      stock = data[tgt],
-      entry = data[k],
-      title = T.serviceNames[k];
-    const mid =
-      day === today() &&
-      new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Africa/Cairo",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      }).format(new Date()) < "10:00";
-    const source = lab ? "سجل المعمل" : category === "survey" ? "تنفيذ الموقع" : "حجز SAP";
-    const value = (key, f, label, cls = "") =>
-      `<button type="button" class="tg-number tg-${f} ${cls}" ${proofAttr(key, "balance", day, "", "", f)} aria-label="${e(T.serviceNames[key] + " · " + titleOf(key, f) + " · " + n(data[key][f]))}">${label ?? n(data[key][f])}</button>`;
-    const gap = (k) => {
-      const d = data[k].diff;
-      return value(
-        k,
-        "diff",
-        d == null
-          ? "المقارنة غير مكتملة"
-          : d === 0
-            ? icon("ok") + " متطابق · 0"
-            : (d > 0 ? "نقص " : "زيادة ") + n(Math.abs(d)),
-        d == null ? "na" : d === 0 ? "perfect" : d > 0 ? "negative" : "positive",
-      );
-    };
-    const shift = (delta) => {
-      const d = new Date(Date.parse(day) + delta * 86400000).toISOString().slice(0, 10);
-      return d.slice(0, 4) === day.slice(0, 4) && d <= today() ? d : "";
-    };
-    const earlier = dates[idx + 1] || shift(-1),
-      later = dates[idx - 1] || shift(1);
-    const range = `<div class="tg-days"><button type="button" aria-label="اليوم الأقدم" data-day="${earlier}" ${earlier ? "" : "disabled"}>${icon("forward")}</button>
-    <select id="tgDay" aria-label="تاريخ يوم العمل">${dates.map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${fmt(d)}</option>`).join("")}</select>
-    <button type="button" aria-label="اليوم الأحدث" data-day="${later}" ${later ? "" : "disabled"}>${icon("back")}</button></div>`;
-    const max = Math.max(1, entry.logged || 0, entry.actual || 0);
-    const line = (f, label) =>
-      `<div class="rv-line rv-${f}"><span>${label}</span><span class="rv-track" aria-hidden="true"><i style="width:${(100 * (entry[f] || 0)) / max}%"></i></span>${value(k, f)}</div>`;
-    const staff = c
-      .individuals(day)
-      .filter((r) => r.values[k]?.some(Boolean))
-      .sort((a, b) => b.values[k][0] - a.values[k][0] || b.values[k][1] - a.values[k][1]);
-    const high = Math.max(1, ...staff.map((r) => r.values[k][0]));
-    const names = staff
-      .map((r, i) => {
-        const [solo, joint] = r.values[k],
-          name = e(r.person.name),
-          part = (kind) => proofAttr(k, "logged", day, r.region, r.person.id, kind);
-        return `<div class="rv-person" ${i >= 5 && !expanded ? "hidden" : ""}><span class="rv-avatar">${name.slice(0, 1)}</span>
-      <div><div class="rv-who"><b>${name}</b><small>${areaName(c, r.region)}</small></div><span class="rv-track" aria-hidden="true"><i style="width:${(solo * 100) / high}%"></i></span></div>
-      <div>${joint ? `<button type="button" class="rv-joint" ${part("joint")}>${n(joint)} مشترك</button>` : ""}<button type="button" ${part("solo")}>${n(solo)}</button></div></div>`;
-      })
-      .join("");
-    const interval = (date) => T.getDay(c, date);
-    const pos = Math.min(Math.max(0, idx - 3), Math.max(0, dates.length - 7));
-    const points = dates
-      .slice(pos, pos + 7)
-      .reverse()
-      .map((d) => [d, interval(d)]);
-    const tracks =
-      trend === "compare"
-        ? [
-            [k, "actual", source],
-            [k, "logged", "التمريض"],
-          ]
-        : [
-            [tgt, "target", "المستهدف الكلي"],
-            ...(tgt === "survey" ? [] : [[tgt, "attendance", "حضور المستهدف"]]),
-          ];
-    const highest = Math.max(1, ...points.flatMap(([, v]) => tracks.map(([key, f]) => v[key][f] || 0)));
-    const history =
-      points.length > 1
-        ? `<div class="rv-plot" style="--cols:${points.length}">${points
-            .map(
-              ([d, v]) =>
-                `<div class="rv-col ${d === day ? "chosen" : ""}"><div>${tracks
-                  .map(([key, f, label], i) => {
-                    const amount = v[key][f];
-                    return `<button type="button" ${proofAttr(key, "balance", d, "", "", f)} aria-label="${label} ${fmt(d)} · ${n(amount)}" style="--h:${(100 * (amount || 0)) / highest}%" class="rv-stick stick${i}"><span>${n(amount)}</span><i></i></button>`;
-                  })
-                  .join(
-                    "",
-                  )}</div><button type="button" data-day="${d}" aria-label="${fmt(d)}"><bdi>${short(d)}</bdi></button></div>`,
-            )
-            .join("")}</div>`
-        : "";
-    const badges =
-      stock.mode === "first" ? [...new Set(stock.records.map((x) => x[4]?.slice(0, 5)))].join(" / ") : "";
-    const labPicker = lab
-      ? `<div class="rv-choose" role="group" aria-label="نوع العينة">${["fit", "psa"].map((l) => `<button data-labkind="${l}" aria-pressed="${l === k}" type="button">${icon(l)}${l === "fit" ? "استلام FIT" : "سحب PSA"}</button>`).join("")}</div>`
-      : "";
-    const paired = repeat || category === "periodic";
-    const titleDate = new Intl.DateTimeFormat("ar-EG", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    }).format(new Date(day));
-    return `<section class="tg-board rv-board tg-${category}" aria-label="متابعة التنفيذ اليومي">
-      <div class="tg-title"><h2>${icon("date")}${titleDate}<small>${e(c.label)}</small></h2>
-        <div class="rv-tools">${range}<button type="button" data-arch aria-expanded="${showArchive}">${icon("list")} السجل والحضور</button></div>
+    if(!when){
+      const dates=new Map();
+      for(const r of group){if(!dates.has(r.date))dates.set(r.date,[]);dates.get(r.date).push(r);}
+      sections.push('<details class="dr-audit-split"><summary>الحجز وتسجيل التمريض حسب اليوم</summary>');
+      for(const [d,rows] of dates){
+        const t=initiativePeriod(c,rows);
+        sections.push(line(fmt(d),"حجز "+number(t.actual)+" · تمريض "+number(t.logged)+(t.coverage?" · جزئي":"")));
+      }
+      sections.push("</details>");
+    }
+    return sections.join("");
+  }
+  function activityPeriod(c,k,group){
+    if(k==="initiative")return initiativePeriod(c,group);
+    const keys=activityKeysFor(k);
+    const knownSum=(rows,side)=>keys.reduce((acc,key)=>sumKnown(acc,c.total(rows,key,side)),0);
+    const actualOf=rows=>k==="clinicTotal"?c.visitTotal(rows)?.count??null:knownSum(rows,"actual");
+    const byDay=new Map();
+    for(const row of group){if(!byDay.has(row.date))byDay.set(row.date,[]);byDay.get(row.date).push(row);}
+    // Retain the SAP person-day union for each calendar day, including combined regions.
+    let actual=0,logged=0,actualDays=0,loggedDays=0,matchA=0,matchL=0,matches=0,onlyA=0,onlyL=0,neither=0;
+    const knownDates=new Set(),actualDates=new Set(),loggedDates=new Set();
+    for(const [day,rows] of byDay){
+      const a=actualOf(rows);
+      if(a!=null){actual+=a;actualDates.add(day);actualDays++;knownDates.add(day);}
+      let dayLogged=false;
+      for(const row of rows){
+        const bv=knownSum([row],"counts"),av=actualOf([row]);
+        if(bv!=null){logged+=bv;loggedDates.add(day);dayLogged=true;knownDates.add(day);}
+        if(av!=null&&bv!=null){matchA+=av;matchL+=bv;matches++;}
+        else if(av!=null)onlyA++;else if(bv!=null)onlyL++;else neither++;
+      }
+      if(dayLogged)loggedDays++;
+    }
+    const a=actualDays?actual:null,l=loggedDays?logged:null;
+    const visits=k==="clinicTotal"?c.visitTotal(group):null;
+    const anomalous=k==="clinicTotal"&&!!(visits?.split?.[1]||visits?.conflicts||c.personConflicts(group));
+    const unresolved=group.some(row=>keys.some(key=>c.unresolved27(row,key,"counts")||c.unresolved27(row,key,"actual")));
+    const exact=!unresolved&&!anomalous&&matches>0&&!onlyA&&!onlyL&&!neither&&matchA===a&&matchL===l;
+    const diff=exact?a-l:null;
+    const coverage=!unresolved&&!anomalous&&matches>0&&!exact;
+    return {actual:a,logged:l,diff,anomalous,unresolved,matchedDiff:matches&&!anomalous&&!unresolved?matchA-matchL:null,matchA,matchL,matches,exact,coverage,actualDays,loggedDays,onlyA,onlyL,neither,
+      aLast:[...actualDates].sort().at(-1)||"",lLast:[...loggedDates].sort().at(-1)||"",ours:k==="samples"&&c.ready.ours?(c.annual27?l:group.reduce((n,r)=>n+r.actual.fit+r.actual.psa,0)):null,
+      visits};
+  }
+  function activityKeysFor(k){return k==="initiative"?["initiative"]:k==="clinicTotal"?["periodic","repeat"]:k==="samples"?["fit","psa"]:["survey"];}
+  function* staffProjection(c,keys,byRegion){
+    if(keys[0]==="initiative")return yield* initiativePeople(c,byRegion);
+    const results=[],worked=new Set(),sections=[],people=new Map(c.people.map(p=>[p.id,p]));
+    const allKeys=[...keys,...(keys.includes("periodic")?["p1","p2"]:[])];
+    const homeRegion=p=>c.rosterRegion27?.(p);
+    let count=0;
+    for(const region of c.regions){
+      const rows=byRegion.get(region),values=new Map(),covered={};
+      for(const row of rows){
+        const valid=allKeys.filter(k=>c.total([row],k,"counts")!==null);
+        for(const k of valid)covered[k]=(covered[k]||0)+1;
+        for(const [id,activity] of row.people){
+          if(++count%512===0)yield;
+          if(!people.has(id)||!keys.some(k=>activity.solo[k]||activity.joint[k]))continue;
+          worked.add(id);
+          if(!values.has(id))values.set(id,{});
+          const parts=values.get(id);
+          for(const k of valid){
+            const pair=parts[k]??=[0,0];
+            pair[0]+=activity.solo[k]||0;pair[1]+=activity.joint[k]||0;
+          }
+        }
+      }
+      sections.push({region,values,covered,size:rows.length});
+    }
+    for(const {region,values,covered,size} of sections){
+      for(const [id,person] of people){
+        const active=values.has(id);
+        if(!active&&(worked.has(id)||homeRegion(person)!==region))continue;
+        const parts=values.get(id)||{};
+        for(const k of allKeys)parts[k]??=covered[k]&&(active||covered[k]===size)?[0,0]:null;
+        results.push({person,region,values:parts});
+      }
+    }
+    return results;
+  }
+  function sumPerson(r,keys,index){
+    const vals=keys.map(k=>r.values[k]?.[index]);
+    return vals.every(v=>v!=null)?vals.reduce((n,v)=>n+v,0):null;
+  }
+  const execDateFmt = new Intl.DateTimeFormat("ar-EG", { day:"numeric", month:"long", year:"numeric", timeZone:"UTC", numberingSystem:"latn" });
+  const execDate=d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?execDateFmt.format(new Date(d+"T00:00:00Z")):"—";
+  // The comparison model owns the calendar and coverage. Views below consume
+  // that model once and keep independent service units throughout.
+  const services = [
+    {id:"survey",k:"survey",target:"survey",name:"الاستبيانات",pic:"survey",a:"تنفيذ الموقع",l:"تسجيل التمريض",ra:"الموقع",rl:"التمريض",note:"حسب موقف التشغيل",unit:"استبيان",order:["actual","logged"]},
+    {id:"lab",k:"samples",target:"lab",name:"التحاليل",pic:"psa",a:"مطابق بالمعمل",l:"عينات التمريض",ra:"مطابق",rl:"التمريض",note:"من عينات التمريض فقط",unit:"عينات FIT / PSA",order:["logged","actual"]},
+    {id:"clinic",k:"clinicTotal",target:"periodic",name:"كشف العيادة",pic:"periodic",a:"حجز SAP",l:"تسجيل التمريض",ra:"حجز SAP",rl:"التمريض",note:"الدوري والتردد",unit:"شخص / يوم",order:["actual","logged"]},
+    {id:"initiative",k:"initiative",target:"initiative",name:"المبادرة",pic:"initiative",a:"حجز SAP",l:"تسجيل التمريض",ra:"حجز SAP",rl:"التمريض",note:"الأمراض المزمنة",unit:"تسجيل",order:["actual","logged"]}
+  ];
+  const number=v=>v==null?"غير متاح":n(v);
+  const projections=new WeakMap(), rendered=new WeakMap();
+  const confirmed=row=>row.exact&&!row.unresolved&&!row.anomalous&&Number.isFinite(row.actual)&&Number.isFinite(row.logged)&&row.actual>=0&&row.logged>=0&&row.diff===row.actual-row.logged;
+  const collator=new Intl.Collator("ar",{numeric:true});
+  // Iteration also supports cooperative preparation on large date ranges.
+  function* derive(c){
+    const group=c.ledger,parts=new Map(c.regions.map(r=>[r,[]])),out=new Map();
+    for(const row of group)parts.get(row.region)?.push(row);
+    for(const r of services){
+      const regional=new Map(),keys=activityKeysFor(r.k);
+      for(const region of c.regions){
+        regional.set(region,activityPeriod(c,r.k,parts.get(region)));
+        yield;
+      }
+      const total=c.regions.length===1?regional.get(c.regions[0]):activityPeriod(c,r.k,group);
+      yield;
+      const people=(yield* staffProjection(c,keys,parts)).map(p=>({...p,solo:sumPerson(p,keys,0),joint:sumPerson(p,keys,1)}));
+      people.sort((a,b)=>(b.solo??-1)-(a.solo??-1)||(b.joint??-1)-(a.joint??-1)||collator.compare(a.person.name,b.person.name));
+      const outside=r.id==="lab"?group.reduce((s,row)=>s+keys.reduce((t,k)=>t+(row.outside[k]||0),0),0):0;
+      out.set(r.id,{regional,total,keys,people,outside});
+      yield;
+    }
+    projections.set(c,out);
+  }
+  function projection(c){
+    if(!projections.has(c))for(const _ of derive(c)){}
+    return projections.get(c);
+  }
+  const pauseTurn=()=>new Promise(resolve=>setTimeout(resolve,0));
+  async function prepare(c,alive){
+    if(!c||projections.has(c))return c;
+    let start=performance.now();
+    for(const _ of derive(c))if(performance.now()-start>7){
+      await pauseTurn();
+      if(!alive())return null;
+      start=performance.now();
+    }
+    return c;
+  }
+  function sourceHint(c,r,q){
+    const rows=[...q.regional.values()],t=q.total;
+    if(t.unresolved||t.anomalous)return "راجع النطاق";
+    if(!confirmed(t))return t.coverage?"تغطية جزئية":"البيانات غير مكتملة";
+    if(c.regions.length<2)return areaName(c,c.regions[0]);
+    if(!rows.every(confirmed)||["actual","logged","diff"].some(k=>rows.reduce((s,a)=>s+a[k],0)!==t[k]))return "راجع توزيع المناطق";
+    const affected=c.regions.filter(k=>q.regional.get(k).diff);
+    if(!affected.length)return "المنطقتان";
+    if(affected.length===1)return areaName(c,affected[0]);
+    return rows[0].diff*rows[1].diff<0?"فروق متعاكسة":"المنطقتان";
+  }
+  // Service totals stay in the verified projection. Only the presentation is shared.
+  function displayPeriod(c){
+    return c.from===c.to?execDate(c.to):execDate(c.from)+" – "+execDate(c.to);
+  }
+  function serviceCard(c,r,compact){
+    const q=projection(c).get(r.id),{total,regional,people,outside}=q;
+    const multi=c.from!==c.to,clinic=r.id==="clinic",lab=r.id==="lab",initiative=r.id==="initiative",att=r.id!=="survey";
+    const proof=(f,region="")=>proofAttr(r.k,"activity-total",multi?"":c.to,region,"",f);
+    const hint=sourceHint(c,r,q);
+    const caption=initiative?"الأمراض المزمنة":clinic?"الدوري والتردد":lab?"عينات FIT / PSA":"حسب موقف التشغيل";
+    const title=clinic?"إجمالي مستهدف الدوري":"إجمالي المستهدف";
+    const labels={actual:lab?"مطابق المعمل لنفس اليوم":clinic||initiative?"حجز SAP":"منفّذ الموقع",logged:lab?"تسجيل عينات التمريض":"تسجيل التمريض",diff:"الفرق"};
+    function gap(row,small){
+      if(initiative&&(row.actual==null||row.logged==null))return ["الفرق غير متاح","missing"];
+      if(!confirmed(row))return [row.anomalous||row.unresolved?"تحتاج مراجعة":row.coverage?"تغطية جزئية":"غير متاح","missing"];
+      const d=row.diff;
+      if(initiative)return d===0?["فرق العدد 0","ok"]:[(d>0?"الحجز أكثر بـ ":"التمريض أكثر بـ ")+n(Math.abs(d)),"warn"];
+      if(!d)return [!small&&hint==="فروق متعاكسة"?"الصافي 0":lab?(row.logged?"تطابق كامل":"0 عينات"):"لا فرق · 0",!small&&hint==="فروق متعاكسة"?"warn":"ok"];
+      if(lab)return d>0?["تحتاج مراجعة","missing"]:[n(-d)+(small?" غير مطابق":" عينة غير مطابقة"),"warn"];
+      return [(d>0?"نقص ":"زيادة ")+n(Math.abs(d))+(small?"":" في تسجيل التمريض"),d>0?"warn":"excess"];
+    }
+    function amount(row,f,region=""){
+      const [txt,tone]=f==="diff"?gap(row,!!region):[number(row[f]),row[f]==null?"missing":f];
+      const output=f==="diff"&&!region?e(txt).replace(/([0-9,]+)/,"<bdi>$1</bdi>"):e(txt);
+      return `<button type="button" class="ev-num ev-${tone}" ${proof(f,region)} data-value="${row[f]??""}" ${clinic&&f==="actual"&&!region?"data-visit-count":""} aria-label="${e([r.name,region?areaName(c,region):"الإجمالي",labels[f],txt].join(" · "))}">${output}</button>`;
+    }
+    const target=part=>`<button type="button" class="ev-balance" data-balance="${r.target}" data-field="${part}" ${proofAttr(r.target,"daily4","","","",part)}>—</button>`;
+    const scale=confirmed(total)?Math.max(total.actual,total.logged):0;
+    function line(f){
+      const v=total[f],label=labels[f];
+      const chart=scale>0?`<span class="ev-axis ev-${f}" role="img" aria-label="${label} ${n(v)}" data-max="${scale}"><i style="width:${100*v/scale}%"></i></span>`:"";
+      return `<div class="ev-line" data-overview-part="${f}"><span>${label}</span>${amount(total,f)}${chart}</div>`;
+    }
+    const heads=[...r.order.map(f=>labels[f]),"الفرق"];
+    const regionTable=c.regions.length<2?"":`<div class="ev-table ev-activity-only" data-att="false" role="table" aria-label="المقارنة حسب المنطقة · ${r.name}">
+      <div role="row"><span role="columnheader">المنطقة</span>${heads.map(name=>`<span role="columnheader">${name}</span>`).join("")}</div>
+      ${c.regions.map(region=>{
+        const cells=[...r.order,"diff"].map(f=>amount(regional.get(region),f,region));
+        return `<div role="row" data-overview-region="${e(region)}"><span role="rowheader">${e(areaName(c,region))}</span>${cells.map((val,i)=>`<span role="cell" data-label="${heads[i]}">${val}</span>`).join("")}</div>`;
+      }).join("")}</div>`;
+    const notices=[
+      total.unresolved?(initiative?"راجع الحجوزات غير المنسوبة أو التغطية أو تكرار التسجيل.":"بعض السجلات بلا منطقة مؤكدة."):"",total.anomalous?"تداخل في الحجز أو المنطقة.":"",total.visits?.partial?"الزيارات للأيام المتاحة فقط.":"",
+      initiative&&total.coverage?(total.logged==null||total.actual==null?"":`تغطية الأيام والمناطق · حجز SAP ${n(total.a.count)} من ${n(total.size)} · تمريض ${n(total.l.count)} من ${n(total.size)}. الأعداد تخص المتاح فقط.`):total.coverage?`المقارنة جزئية · ${n(total.matches)} من ${n(total.matches+total.onlyA+total.onlyL+total.neither)} يوم / منطقة.`:"",
+      outside?`عينات بلا مسؤول مؤكد · ${n(outside)}`:"",people.some(p=>p.joint>0)?"العمل المشترك يُحسب مرة واحدة في الإجمالي.":""
+    ].filter(Boolean);
+    const extra=initiative?"مصادر المبادرة":lab?"تفاصيل FIT / PSA":clinic?"تفاصيل الدوري والتردد":"تفاصيل الاستبيانات";
+    const balances=`<div class="ev-balances" data-stock-fields><div data-overview-part="target"><span>${title}</span>${target("target")}</div>${att?`<div data-overview-part="attendance"><span>مستهدف الحضور</span>${target("attendance")}</div>`:""}</div>`;
+    const opening=compact?`<button type="button" class="ev-heading ex-overview-detail" data-category="${r.id}" aria-label="تفاصيل ${r.name}"><span class="ev-symbol">${icon(r.pic)}</span><strong>${r.name}</strong>${icon("back")}<small>${caption}</small></button>`:
+      `<header class="ev-heading">${icon(r.pic)}<strong>${r.name}</strong></header><div class="ev-stamp"><span data-reading-date></span><span data-mode-for="${r.target}"></span></div>`;
+    const difference=`<div class="ev-gap" data-overview-part="diff">${amount(total,"diff")}${initiative&&!confirmed(total)||compact&&regionTable&&hint!=="فروق متعاكسة"&&confirmed(total)&&hint!=="راجع توزيع المناطق"?"":`<span>${confirmed(total)&&total.diff&&["المنطقتان","قويسنا","بنها وقليوب"].includes(hint)?"مصدر الفرق · ":""}${e(hint)}</span>`}</div>`;
+    const byArea=regionTable&&compact?`<div class="ev-breaklist">${c.regions.map(region=>{
+      const [txt,tone]=gap(regional.get(region),true);
+      return `<div><span>${e(areaName(c,region))}</span><span class="ev-${tone}">${e(txt)}</span></div>`;
+    }).join("")}</div>`:"";
+    return `<article class="ev-card" data-kind="${r.id}" ${compact?`data-all-service="${r.id}"`:""}>
+      <div class="ev-comparison">
+        <section class="ev-stock">${opening}${balances}${compact?`<span class="ev-time" data-mode-for="${r.target}"></span>`:""}${lab?`<div data-lab-split hidden></div>`:""}</section>
+        <section class="ev-main ex-execution" data-overview-region="all">
+          ${compact?"":`<div class="ev-main-title"><strong>${initiative?"الحجز والتسجيل":"مقارنة النشاط"}</strong><span>${displayPeriod(c)}</span></div>`}
+          <div class="ev-pair">${r.order.map(line).join("")}</div>
+          <div class="ev-delta">${difference}${byArea}</div>
+        </section>
       </div>
+      ${compact?(regionTable?`<details class="ev-breakdown"><summary aria-label="عرض تفاصيل المناطق · ${r.name}">تفاصيل المناطق ${icon("back")}</summary>${regionTable}</details>`:""):regionTable}
+      ${clinic?`<div class="ev-clinic-lines" aria-label="تفصيل كشف العيادة">${["periodic","repeat"].map((key,i)=>{const row=c.comparison(c.ledger).find(m=>m.key===key);return `<span data-clinic-type="${key}"><strong>${i?"التردد":"الدوري"}</strong> حجز ${figure(row.actual,key,"actual",multi?"":c.to)} · تمريض ${figure(row.logged,key,"logged",multi?"":c.to)}${row.partial?" · جزئي":""}</span>`;}).join("")}<small>الرصيد للدوري وحده</small></div>`:""}
+      ${compact?"":`<div class="ev-context"><span>${initiative?"حجز SAP وتسجيل التمريض في العمود M. الحجز وحده لا يثبت تقديم الرعاية.":lab?"تُحتسب المطابقة لنفس يوم التسجيل والمجموعة ونوع التحليل. تُستبعد حالات المعمل فقط وتسليم الكوب.":clinic?"كل شخص يُحسب مرة في اليوم، حتى لو جمع بين الدوري والتردد.":"الفرق بين ما نفّذه الموقع حسب موقف التشغيل وما سجّله التمريض."}</span><button type="button" ${proof("details")}>${extra} ${icon("back")}</button></div>`}
+      ${notices.length?`<p class="ev-warning">${e(notices.join(" "))}</p>`:""}
+    </article>`;
+  }
+
+  function teamView(c,list,all){
+    const results=projection(c),multi=c.from!==c.to;
+    const groups=c.regions.map(region=>{
+      const members=new Map();
+      for(const service of list){
+        for(const row of results.get(service.id).people){
+          if(row.region!==region)continue;
+          if(!members.has(row.person.id))members.set(row.person.id,{person:row.person,values:{}});
+          members.get(row.person.id).values[service.id]=row;
+        }
+      }
+      const ordered=[...members.values()].filter(m=>!all||Object.values(m.values).some(x=>x.solo||x.joint));
+      if(all)ordered.sort((a,b)=>collator.compare(a.person.name,b.person.name));
+      const joint=ordered.some(m=>Object.values(m.values).some(x=>x.joint));
+      function attributes(service,x){
+        const label=[x.person.name,service.name,areaName(c,region),"فردي "+number(x.solo),"مشترك "+number(x.joint)].join(" · ");
+        return `type="button" data-simple-person="${e(x.person.id)}" data-person-region="${e(region)}" data-activity="${service.k}" data-period="${multi?"1":"0"}" aria-label="${e(label)}"`;
+      }
+      
+      const headings=all?["استبيان","عينات","كشوف","مبادرة"]:joint?["فردي","مشترك"]:["التسجيلات"];
+      const title=`<div class="ev-area"><strong>${e(areaName(c,region))}</strong>${headings.map(txt=>`<span>${txt}</span>`).join("")}</div>`;
+      const rowsAvailable=all||results.get(list[0].id).regional.get(region)?.logged!=null;
+      const names=(rowsAvailable?ordered:[]).map(m=>{
+        if(!all){
+          const x=m.values[list[0].id];
+          return `<button class="ev-person${!x.joint&&x.solo===0?" ev-idle":""}" ${attributes(list[0],x)}><bdi>${e(m.person.name)}</bdi><bdi>${n(x.solo)}</bdi>${joint?`<bdi>${n(x.joint)}</bdi>`:""}</button>`;
+        }
+        return `<div data-team-member class="ev-person"><bdi>${e(m.person.name)}</bdi>${list.map(service=>{
+          const x=m.values[service.id];
+          return `<span data-team-service="${service.id}">${!x?'<span aria-label="لا يوجد سجل">—</span>':`<button ${attributes(service,x)} class="${x.solo||x.joint?"":"ev-zero"}"><bdi>${x.solo==null?"—":number(x.solo)}</bdi>${x.joint?`<small>مشترك ${number(x.joint)}</small>`:""}</button>`}</span>`;
+        }).join("")}</div>`;
+      }).join("");
+      const incomplete=list.some(s=>results.get(s.id).regional.get(region)?.logged==null);
+      return `<section class="ev-group" data-columns="${headings.length}">${title}${names||`<p>${incomplete?"لا توجد قراءة مؤكدة للتسجيلات":list.some(s=>results.get(s.id).regional.get(region)?.logged)?"لا يوجد اسم مؤكد":"لا توجد تسجيلات"}</p>`}</section>`;
+    }).join("");
+    return `<section class="ev-team"><header class="ev-team-title">${icon("team")}<strong>تسجيلات فريق التمريض</strong><span>${all?"اختر العدد لتفاصيل الفرد":"اختر الاسم لعرض التفاصيل"}</span></header><div class="ev-rosters" data-regions="${c.regions.length}">${groups}</div></section>`;
+  }
+  function comparisonView(c,chosen,all){
+    const header=all?`<div class="ev-key"><div>الخدمة والرصيد <span data-reading-date></span></div><div>مقارنة النشاط <span>${displayPeriod(c)}</span></div><div>الفرق ومصدره</div></div>`:"";
+    return `<div class="ev-sheet">${header}${chosen.map(s=>serviceCard(c,s,all)).join("")}</div>${teamView(c,chosen,all)}`;
+  }
+
+  const setText=(node,text)=>{if(node&&node.textContent!==text)node.textContent=text;};
+
+  // The ledger for activity remains independent from the chosen stock date.
+  // Days with no activity can have a genuine 11:00 observation and vice versa.
+  const balanceNames={lab:"التحاليل",survey:"الاستبيان",periodic:"الكشف الدوري",initiative:"المبادرة"};
+  const balances=Object.keys(balanceNames);
+  const balanceMessages={
+    loading:"جارٍ قراءة السجل…",early:"قبل موعد الرصد",pending:"القراءة لم تكتمل",
+    off:"لا رصد يوم الجمعة أو السبت",missed:"فات موعد التسجيل",missing:"لا قراءة مؤكدة",
+    invalid:"تعذّر التحقق من الصف",failed:"تعذّرت قراءة السجل",scope:"متاح لكل المناطق فقط",
+    future:"تاريخ لاحق لتوقيت القاهرة"
+  };
+  let stockDate="",stockRange="",stock=null,stockVersion=0;
+  const stockCalendar=new WeakMap();
+  const readDate=c=>stockDate||c.to;
+  function stockDates(c){
+    let rows=stockCalendar.get(c);
+    if(!rows){
+      rows=[];
+      const start=Date.parse(c.from);
+      for(let at=Date.parse(c.to);at>=start&&rows.length<365;at-=86400000)
+        rows.push(new Date(at).toISOString().slice(0,10));
+      stockCalendar.set(c,rows);
+    }
+    return rows;
+  }
+  function chooseStock(c,date){
+    if(!c||!date||date<c.from||date>c.to)return;
+    stockDate=date;
+    if(c.days.has(date))day=date;
+  }
+  const whole=c=>c?.scope==="all"&&!c.town&&!window.__singleTown?.()&&
+    (window.__dashboardRegion||"all")==="all"&&($("dailyOpRegion").value||"all")==="all"&&
+    c.regions.length===model.areas.length&&model.areas.every(a=>c.regions.includes(a));
+  const stockToken=c=>JSON.stringify([context27(),today(),readDate(c),whole(c)]);
+  function forgetStock(resetDate){
+    const previous=stock;
+    stock=null;stockVersion++;
+    previous?.ctrl?.abort();
+    if(resetDate)stockDate=stockRange="";
+  }
+  function checkedStock(packet,date){
+    if(packet?.schema!=="opm-daily4-read-v1"||packet.year!==2027||packet.region!=="all"||
+      packet.day!==date||packet.zone!=="Africa/Cairo"||!Array.isArray(packet.rows)||packet.rows.length>4||
+      packet.rows.some(row=>!balances.includes(row?.service)))throw Error("invalid daily response");
+    const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000;
+    const time=v=>typeof v==="string"&&/^11:[01]\d:[0-5]\d$/.test(v)&&v<"11:15:00";
+    const off=[5,6].includes(new Date(date+"T00:00:00Z").getUTCDay());
+    return Object.fromEntries(balances.map(key=>{
+      const matches=packet.rows.filter(r=>r.service===key),r=matches[0];
+      const invalid=[key,{state:"invalid"}];
+      if(!matches.length)return [key,{state:"missing"}];
+      if(matches.length!==1||off!==(r.state==="off"))return invalid;
+      if(["early","pending","off","missing","invalid","missed"].includes(r.state))return [key,{state:r.state}];
+      if(r.state!=="confirmed"||!time(r.readAt)||!time(r.savedAt)||r.readAt>r.savedAt||
+        r.late!==(r.savedAt>="11:01:00")||!count(r.total))return invalid;
+      const known=r.attendance==="known",lab=key==="lab";
+      if(key==="survey"?r.attendance!=="na":!known&&r.attendance!=="unavailable")return invalid;
+      if(known?(!count(r.present)||r.present>r.total||!time(r.presenceAt)||r.presenceAt>r.readAt):
+        (r.present!==null||r.presenceAt!==null))return invalid;
+      const split=r.labs;
+      if(lab?(!split||![split.fitOnly,split.psaOnly,split.both].every(count)||
+        split.fitOnly+split.psaOnly+split.both!==(known?r.present:r.total)||
+        split.basis!==(known?"attendance":"total")):split!==undefined)return invalid;
+      return [key,{state:"confirmed",total:r.total,present:r.present,attendance:r.attendance,
+        readAt:r.readAt,savedAt:r.savedAt,presenceAt:r.presenceAt,late:r.late,
+        labs:lab?{fitOnly:split.fitOnly,psaOnly:split.psaOnly,both:split.both,basis:split.basis}:null}];
+    }));
+  }
+  function stockRow(c,key){
+    if(!whole(c))return {state:"scope"};
+    if(!stock||stock.key!==stockToken(c))return {state:"loading"};
+    return stock.rows?.[key]||{state:stock.state};
+  }
+  function loadStock(c,force=false){
+    if(!c||!session()||!active()||!visible()||!selected27(c)||document.hidden)return;
+    if(!whole(c)){if(stock)forgetStock();return;}
+    const date=readDate(c),key=stockToken(c);
+    if(stock?.key===key&&(stock.ctrl||!force&&Date.now()<stock.after))return;
+    forgetStock();
+    const job=stock={key,state:"loading",ctrl:null,after:Infinity};
+    if(date>today()){job.state="future";return;}
+    if([5,6].includes(new Date(date+"T00:00:00Z").getUTCDay())){job.state="off";return;}
+    const ctrl=job.ctrl=new AbortController();
+    const valid=()=>job===stock&&!ctrl.signal.aborted&&current&&stockToken(current)===key&&
+      selected27(current)&&active()&&visible()&&!document.hidden&&session()===token;
+    // The original transport carries the authenticated session. No direct
+    // sheet request, patient data, service-worker cache or persistent store.
+    Promise.resolve().then(()=>window.OPM27.call("dailyBalance",{day:date,year:2027,region:"all"},ctrl.signal))
+      .then(packet=>{
+        if(!valid())return;
+        job.rows=checkedStock(packet,date);
+        job.state="ready";
+      }).catch(()=>{if(valid())job.state="failed";})
+      .finally(()=>{
+        if(job!==stock)return;
+        if(!valid()){forgetStock();queue();return;}
+        job.ctrl=null;
+        const complete=job.rows&&balances.every(k=>job.rows[k].state==="confirmed");
+        job.after=Date.now()+(complete?300000:60000);
+        stockVersion++;
+        queue();
+      });
+  }
+  const splitLabel=v=>v?.basis==="attendance"?"مستهدف الحضور":"إجمالي المستهدف";
+  const stockStamp=r=>r.state!=="confirmed"?balanceMessages[r.state]:
+    (r.late?"متأخر · ":"")+"قراءة "+r.readAt+(r.readAt!==r.savedAt?" · حفظ "+r.savedAt:"");
+  function labBreakdown(r){
+    const v=r.labs;
+    if(!v)return "";
+    return '<div class="ev-split-head">أشخاص حسب '+splitLabel(v)+'</div><div class="ev-split-grid">'+
+      [["FIT فقط",v.fitOnly],["PSA فقط",v.psaOnly],["FIT + PSA",v.both]]
+      .map(([name,count])=>'<span><bdi>'+name+'</bdi><b>'+n(count)+'</b></span>').join("")+'</div>';
+  }
+  function bindTargets(c,view){
+    const date=readDate(c);
+    if(view.stamp===date&&view.revision===stockVersion&&view.whole===whole(c))return;
+    view.stamp=date;view.revision=stockVersion;view.whole=whole(c);
+    for(const el of view.balances){
+      const {balance,field}=el.dataset,r=stockRow(c,balance);
+      const value=field==="target"?r.total:r.present;
+      el.dataset.when=date;el.dataset.state=r.state;
+      el.classList.toggle("ev-na",value==null);
+      setText(el,value==null&&r.state!=="confirmed"?"—":number(value));
+      el.title=[balanceNames[balance],field==="target"?"المستهدف":"مستهدف الحضور",execDate(date),
+        r.state==="confirmed"?number(value):"",stockStamp(r)].filter(Boolean).join(" · ");
+      el.setAttribute("aria-label",el.title);
+    }
+    for(const el of view.node.querySelectorAll("[data-reading-date]"))setText(el,execDate(date));
+    for(const el of view.node.querySelectorAll("[data-mode-for]")){
+      const r=stockRow(c,el.dataset.modeFor);
+      el.dataset.status=r.late?"late":r.state;
+      setText(el,stockStamp(r));
+    }
+    const split=view.node.querySelector("[data-lab-split]");
+    if(split){
+      const r=stockRow(c,"lab");
+      split.hidden=!r.labs;
+      split.innerHTML=labBreakdown(r);
+    }
+    for(const el of view.node.querySelectorAll("[data-stock-fields]"))el.hidden=!whole(c);
+  }
+  function balanceDetails(c,k,when){
+    const r=stockRow(c,k),title=balanceNames[k]+" · رصيد "+execDate(when);
+    if(r.state!=="confirmed"||when!==readDate(c))return [title,"<section><p>"+e(balanceMessages[r.state]||"غيّر تاريخ القراءة")+"</p></section>"];
+    const rules={
+      lab:"عدد الأشخاص المستحقين. من يحتاج التحليلين يُعد مرة واحدة. أعداد العينات المعروضة في النشاط لها وحدة مختلفة.",
+      survey:"الاستحقاق من المصدر السنوي المعتمد عند الرصد. لا يوجد مستهدف حضور للاستبيان.",
+      periodic:"الرصيد للكشف الدوري فقط. التردد مستقل عن استحقاق الدوري.",
+      initiative:"الرصيد للاستحقاق السنوي للمبادرة. حجز SAP وتسجيل التمريض مصدران مستقلان عن الرصيد."
+    };
+    const line=(label,v)=>'<div class="dr-line"><span>'+label+'</span><bdi>'+v+'</bdi></div>';
+    const body='<section class="dr-src-a"><h3>سجل 2027 · كل المناطق</h3>'+
+      line("إجمالي المستهدف",number(r.total))+(k!=="survey"?line("مستهدف الحضور",number(r.present)):"")+
+      (r.labs?line("أساس التقسيم",splitLabel(r.labs))+line("FIT فقط",n(r.labs.fitOnly))+
+        line("PSA فقط",n(r.labs.psaOnly))+line("FIT + PSA معًا",n(r.labs.both)):"")+
+      '<p>'+rules[k]+'</p><h3>توقيت القاهرة</h3>'+line("موعد الرصد","11:00")+
+      (r.presenceAt?line("قراءة الحضور",r.presenceAt):"")+line("اكتمال قراءة الخدمة",r.readAt)+
+      line("إرسال الصف للحفظ",r.savedAt)+(r.late?'<p class="dr-reason">تسجيل متأخر. الأرقام تخص وقت القراءة الموضح.</p>':"")+
+      '</section>';
+    return [title,body];
+  }
+  function exportBalances(c,add){
+    if(!whole(c))return;
+    const fields=["التاريخ","الخدمة","إجمالي المستهدف","مستهدف الحضور","FIT فقط","PSA فقط","FIT + PSA معًا","أساس التقسيم",
+      "وقت التسجيل","وقت قراءة الخدمة","وقت قراءة الحضور","حالة الرصد","النطاق","المنطقة الزمنية"];
+    const data=balances.map(k=>{
+      const r=stockRow(c,k),v=r.labs,ok=r.state==="confirmed",na="—",missing="غير متاح";
+      return [readDate(c),balanceNames[k],r.total??missing,k==="survey"?null:r.present??missing,
+        ...(k==="lab"?(v?[v.fitOnly,v.psaOnly,v.both,splitLabel(v)]:Array(4).fill(missing)):Array(4).fill(na)),
+        r.savedAt||null,r.readAt||null,r.presenceAt||null,
+        ok?(r.late?"متأخر":"داخل دقيقة الموعد"):balanceMessages[r.state],"كل المناطق","Africa/Cairo"];
+    });
+    add("رصيد اليوم المختار",[fields,...data]);
+  }
+  function switchView(c){
+    const host=root.querySelector(".ev-pages");
+    if(!host||!c)return;
+    let views=rendered.get(c);
+    if(!views){views=new Map();rendered.set(c,views);}
+    let view=views.get(category);
+    if(!view){
+      const all=category==="all",r=services.find(s=>s.id===category);
+      const node=document.createElement("div");
+      node.className="rv-simple rv-exec27 ev-page "+(all?"ev-combined":"ev-single");
+      node.dataset.serviceView=all?"all":r.k;
+      node.innerHTML=comparisonView(c,all?services:[r],all);
+      view={node,balances:node.querySelectorAll("[data-balance]")};
+      views.set(category,view);
+    }
+    bindTargets(c,view);
+    // Keep mounted views for one projection only. A changed scope, session
+    // or data revision may never retain a previous ledger in the live DOM.
+    if(host._ledger!==c){
+      host.replaceChildren();host._ledger=c;host._shown=null;
+    }
+    if(host._shown!==view.node){
+      if(host._shown){host._shown.hidden=true;host._shown.inert=true;}
+      view.node.hidden=false;view.node.inert=false;
+      if(view.node.parentNode!==host)host.append(view.node);
+      host._shown=view.node;
+    }
+    for(const tab of root.querySelectorAll(".rv-tabs button")){
+      const active=tab.dataset.category===category;
+      if(tab.getAttribute("aria-pressed")!==String(active))tab.setAttribute("aria-pressed",String(active));
+    }
+    const shown=category==="all"?services:services.filter(s=>s.id===category);
+    const saved=shown.filter(s=>c.staleMap?.[s.id]).map(s=>s.name);
+    const warning=root.querySelector(".ev-status");
+    const absent=shown.filter(s=>s.id!=="lab"&&failedTeam27.has(s.id==="clinic"?"periodic":"initiative")).map(s=>s.name);
+    setText(warning,[absent.length?"تسجيل التمريض غير متاح · "+absent.join("، "):"",
+      saved.length?"قراءة غير مؤكدة · "+saved.join("، "):""].filter(Boolean).join(" | "));
+    warning.hidden=!warning.textContent;
+    const note=root.querySelector(".ev-note");
+    const date=execDate(readDate(c)),multi=c.from!==c.to;
+    const span=multi?"النشاط للفترة "+displayPeriod(c):"النشاط يوم "+execDate(c.to);
+    const scope=whole(c)?"رصيد كل المناطق يوم "+date+" · الموعد 11:00 بتوقيت القاهرة":"رصيد 11:00 متاح عند اختيار كل المناطق فقط";
+    setText(note.querySelector("[data-scope-title]"),scope);
+    setText(note.querySelector("[data-activity-span]"),span+" · "+c.label);
+    const refresh=note.querySelector("[data-balance-retry]"),loading=!!stock?.ctrl;
+    refresh.hidden=!whole(c)||stock?.state==="off"||stock?.state==="future";
+    refresh.disabled=loading;
+    setText(refresh,loading?"جارٍ القراءة…":"تحديث الرصيد");
+    note.hidden=false;
+  }
+  function board(c){
+    const cats=[["all","المجمعة","chart"],...services.map(s=>[s.id,s.name,s.pic])];
+    return `<section class="rv-board ev-board" aria-label="متابعة التنفيذ اليومي">
+      <div class="ev-top"><nav class="rv-tabs" aria-label="اختر النشاط للمقارنة">${cats.map(([id,label,pic])=>`<button type="button" data-category="${id}" aria-pressed="${id===category}">${icon(pic)}${label}</button>`).join("")}</nav>
+      <details class="ex-day-menu" data-exec-narrow="${executiveSmall.matches}" ${executiveSmall.matches&&!showArchive?"":"open"}><summary>السجل · <bdi data-current-day></bdi></summary><div class="rv-tools">
+        <div class="tg-days"><button type="button" aria-label="اليوم الأقدم" data-day="">${icon("forward")}</button><select id="tgDay" aria-label="تاريخ يوم العمل"></select><button type="button" aria-label="اليوم الأحدث" data-day="">${icon("back")}</button></div>
+        <button type="button" data-arch aria-expanded="${showArchive}">${icon("list")} الأرشيف والحضور</button></div></details></div>
       <div class="tg-history" ${showArchive ? "" : "hidden"}><div class="tg-help">
-        <strong>سجل المستهدفات</strong><span role="status">${e(historyState.status)}</span>
+        <strong>الأرشيف الإقليمي المستقل</strong><span role="status">${e(historyState.status)}</span>
         <button type="button" data-pull ${historyState.busy ? "disabled" : ""}>حضور اليوم المحدد من Google</button>
         <button type="button" data-loadtargets ${historyState.busy ? "disabled" : ""}>استيراد الحضور أو الأرصدة</button>
         ${historyState.canClear ? `<button type="button" data-cleartargets>${historyState.busy ? "إلغاء" : "إزالة الملف"}</button>` : ""}
         <input type="file" multiple hidden id="tgFiles" accept=".xlsx,.xls,.xlsb,.csv"></div>
-        <p>اختر سحبة SAP بعناوينها من Personnel Number حتى TID. لعرض رصيد معتمد أرفق الأرصدة أو قوائم الاستحقاق المؤرخة والتغطية. الأرقام التقديرية تتغير مع بيانات المصدر. للأرصدة المعتمدة اكتب am1 في sourceVersion لتوثيق توقيت الحضور.</p><div class="tg-table"></div></div>
-      <nav class="rv-tabs" aria-label="نشاط يوم العمل">${cats.map(([id, label, pic]) => `<button type="button" data-category="${id}" aria-pressed="${id === category}">${icon(pic)}${label}</button>`).join("")}</nav>
-      <div class="rv-split">
-      <div class="rv-work">
-        <div class="rv-target">
-        <div><div class="rv-caption">${paired ? "مستهدف الكشف الدوري" : lab ? "مستهدف التحاليل · أفراد" : "مستهدف الاستبيانات"}</div>
-        <div class="rv-stock">${value(tgt, "target")}<small>${T.modes[stock.mode]} ${badges}</small></div></div>
-        ${category !== "survey" ? `<div><div class="rv-caption">${lab ? "حضور أولوية أولى" : "حضور المستحقين"} <bdi>06:30 – 10:00</bdi>${mid ? " · جارٍ الحصر" : ""}</div><div class="rv-stock">${value(tgt, "attendance")}</div></div>` : `<span class="rv-water">${icon("survey")}</span>`}
-        </div>
-        <div class="rv-compare">
-        <div class="rv-head"><h3>${icon("chart")}${lab ? "تنفيذ التحاليل" : repeat ? "حجوزات التردد" : category === "survey" ? "تنفيذ الاستبيانات" : "حجوزات الدوري"}</h3>${labPicker}</div>
-        ${line("actual", source)}${line("logged", "تسجيل التمريض")}
-        <div class="rv-diff"><span>الفرق في تسجيل التمريض</span>${gap(k)}</div>
-        ${lab ? `<div class="rv-extra"><span>مستهدف ${title} ${value(k, "target")}</span><span>الحضور ${value(k, "attendance")}</span><span>تسجيلنا ${value(k, "ours")}</span></div>` : paired ? `<div class="rv-extra"><span>إجمالي الدوري والتردد</span><span>SAP ${value("combined", "actual")}</span><span>التمريض ${value("combined", "logged")}</span>${gap("combined")}</div>` : ""}
-        </div></div>
-        <aside class="rv-team"><div class="rv-head"><h3>${icon("team")}تسجيلات الأفراد</h3><small>${title}</small></div>
-          <div class="rv-rows">${names || `<p class="rv-empty">${entry.logged == null ? "سجل التمريض غير متاح لهذا اليوم." : "لا توجد تسجيلات للأفراد في هذا النشاط."}</p>`}</div>
-          ${staff.some((r) => r.values[k][1]) ? "<small>العمل المشترك يدخل الإجمالي مرة واحدة.</small>" : ""}
-          ${staff.length > 5 ? `<button type="button" data-more>${expanded ? "عرض أقل" : "عرض باقي الأفراد"}</button>` : ""}
-          <div class="rv-sum">إجمالي التمريض ${value(k, "logged")}</div>
-        </aside>
-      </div>
-      ${
-        history
-          ? `<section class="rv-history"><div class="rv-head"><h3>${icon("chart")}${trend === "compare" ? "التنفيذ والتسجيل" : "تغيّر المستهدف"} <small>· ${trend === "compare" ? title : T.serviceNames[tgt]}</small></h3>
-      <div class="rv-choose"><button type="button" data-trend="compare" aria-pressed="${trend === "compare"}">التنفيذ</button><button type="button" data-trend="target" aria-pressed="${trend === "target"}">المستهدف</button></div></div>
-      <div class="rv-key">${tracks.map((t) => `<span>${t[2]}</span>`).join("")}</div>
-      ${history}</section>`
-          : ""
+        <p>القراءات الإقليمية والملفات المستوردة هنا مستقلة عن رصيد 11:00، ولا تستبدل أيًا من صفوفه. اختر سحبة SAP بعناوينها من Personnel Number حتى TID. لعرض رصيد معتمد أرفق الأرصدة أو قوائم الاستحقاق المؤرخة والتغطية. الأرقام التقديرية تتغير مع بيانات المصدر. للأرصدة المعتمدة اكتب am1 في sourceVersion لتوثيق توقيت الحضور.</p><div class="tg-table"></div></div>
+      <div class="ev-status" role="status" hidden></div>
+      <div class="ev-note" hidden><div role="status"><strong data-scope-title></strong><span data-activity-span></span></div><button type="button" data-balance-retry>تحديث الرصيد</button></div>
+      <div class="ev-pages"></div></section>`;
+  }
+  const dayLabels=new Map();
+  function setCalendar(c){
+    const pick=$("tgDay");
+    const dates=stockDates(c),date=readDate(c);
+    const hash=dates.join("|");
+    if(hash!==pick.dataset.calendar){
+      pick.dataset.calendar=hash;
+      pick.innerHTML=dates.map(d=>{
+        if(!dayLabels.has(d))dayLabels.set(d,execDate(d));
+        return `<option value="${e(d)}">${dayLabels.get(d)}</option>`;
+      }).join("");
+    }
+    pick.value=date;setText(root.querySelector("[data-current-day]"),execDate(date));
+    const i=dates.indexOf(date);
+    const shift=k=>{
+      const value=new Date(Date.parse(date)+k*86400000).toISOString().slice(0,10);
+      return value.slice(0,4)===date.slice(0,4)&&value<=today()?value:"";
+    };
+    for(const [btn,d] of [[pick.previousElementSibling,dates[i+1]||shift(-1)],[pick.nextElementSibling,dates[i-1]||shift(1)]]){
+      btn.dataset.day=d;btn.disabled=!d;
+    }
+  }
+  function refreshTools(){
+    setText(root.querySelector(".tg-help [role=status]"),historyState.status||"");
+    for(const button of root.querySelectorAll("[data-pull],[data-loadtargets]"))button.disabled=!!historyState.busy;
+    let clear=root.querySelector("[data-cleartargets]");
+    if(!historyState.canClear)clear?.remove();
+    else{
+      if(!clear){clear=document.createElement("button");clear.type="button";clear.dataset.cleartargets="";$("tgFiles").before(clear);}
+      setText(clear,historyState.busy?"إلغاء":"إزالة الملف");
+    }
+    renderArchive();
+  }
+  // Keep the shell, native date selector and current view in place across
+  // network state changes. Only invalidate views when their ledger changes.
+  function renderExecutive(c,stale){
+    if(!c){
+      root.innerHTML='<p class="dr-alert">اختر فترة داخل ٢٠٢٧ لمراجعة المستهدف والتنفيذ.</p>';
+      return;
+    }
+    if(!root.querySelector(".ev-board")){
+      root.innerHTML=board(c)+'<div class="ev-extras"></div>'+'<details class="rv-fold"><summary></summary></details>';
+    }
+    tuneExecutiveTools();
+    const extras=root.querySelector(".ev-extras");
+    const message=content(c,stale);
+    if(extras._source!==message){extras.innerHTML=message;extras._source=message;}
+    const picker=$("tgDay");
+    if(picker._dates!==c.dates||picker.value!==readDate(c)||picker._today!==today()){
+      setCalendar(c);picker._dates=c.dates;picker._today=today();
+    }
+    switchView(c);
+    refreshTools();
+    const fold=root.querySelector(".rv-fold");
+    const selection=[c,person,day,metric,layout,stale];
+    if(!sameKey(fold._key,selection)){
+      fold._key=selection;
+      const summary=fold.querySelector("summary");
+      setText(summary,"تحليل الفترة وتفاصيل الأفراد · "+(c.from===c.to?execDate(c.to):execDate(c.from)+" – "+execDate(c.to)));
+      const audit=!!fold.querySelector(".dr-audit[open]");
+      fold.replaceChildren(summary);
+      if(fold.open){fillDetails(fold);if(audit)fold.querySelector(".dr-audit").open=true;}
+    }
+  }
+  const shapes=new WeakMap();
+  function archiveSignature(map,from,to){
+    const old=shapes.get(map);
+    if(old&&old.from===from&&old.to===to&&old.rev===historyState.revision&&old.size===map.size)return old.text;
+    const days=new Set();
+    for(const r of map.values())if(r[0]>=from&&r[0]<=to)days.add(r[0]+"|"+r[1]);
+    const text=[...days].sort().join(";");
+    shapes.set(map,{from,to,rev:historyState.revision,size:map.size,text});
+    return text;
+  }
+  // Exact, bounded row comparison. Unchanged refreshes reuse verified inputs
+  // without synchronous stringification or sorting of a full year's roster.
+  async function unchanged(previous,reply,signal){
+    if(!previous||previous.rows.length!==reply.rows.length||previous.nurses.length!==reply.nurses.length)return false;
+    if(JSON.stringify(previous.nurses)!==JSON.stringify(reply.nurses))return false;
+    let stamp=performance.now();
+    for(let i=0;i<reply.rows.length;i++){
+      const a=previous.rows[i],b=reply.rows[i];
+      for(let j=0;j<b.length;j++)if(a[j]!==b[j])return false;
+      if(i%512===511&&performance.now()-stamp>7){
+        await pauseTurn();
+        if(signal.aborted)return false;
+        stamp=performance.now();
       }
-      <div class="rv-note">${repeat ? "التردد لا يغلق استحقاق الدوري. " : ""}${lab ? "يُحسب صاحب التحليلين مرة واحدة في إجمالي الأفراد. " : ""}${entry.estimated ? "يشمل التنفيذ سجلات بتاريخ النتيجة. " : ""}${stock.mode === "estimated" ? "الرصيد تقديري من القوائم الحالية وتواريخ التنفيذ. " : ""}${stock.mode === "first" ? "هذه أول قراءة متاحة وقد تكون بعد بدء العمل. " : ""}${stock.mode === "missing" ? "لا يتوفر رصيد موثق. " : ""}${entry.logged == null || entry.actual == null ? "الشرطة تعني غياب المصدر. " : ""}اضغط على أي رقم لمراجعة مصدره.</div>
-    </section>`;
+    }
+    return true;
   }
 
-  let showArchive = false,
-    archivePage = 0;
+  let showArchive = false, archivePage = 0;
   function renderArchive() {
     const el = root.querySelector(".tg-table");
     if (!el || !current || !showArchive) return;
@@ -438,10 +992,10 @@
         "نوع الرصيد",
         "التوقيت",
         "المنفّذ أو حجز SAP",
-        "تسجيل المعمل",
+        "تسجيل المعمل المطابق لتسجيلنا",
         "تسجيل التمريض",
         "الفرق عن التمريض",
-        "تسجيلنا Excel_Sync",
+        "تسجيلنا · "+window.OPMYearReview.labSource,
         "مصدر المستهدف",
         "وقت الحضور",
         "منها بتاريخ النتيجة",
@@ -450,7 +1004,7 @@
     for (const date of c.dates)
       for (const area of c.regions) {
         const d = T.getDay(c, date, area);
-        for (const k of ["survey", "lab", "fit", "psa", "periodic", "repeat", "combined"]) {
+        for (const k of ["survey", "lab", "fit", "psa", "periodic", "repeat"]) {
           const x = d[k],
             lab = k === "fit" || k === "psa";
           const values = (i) => [...new Set((x.records || []).map((r) => r[i]).filter(Boolean))].join(" / ");
@@ -459,7 +1013,7 @@
             areaName(c, area),
             T.serviceNames[k],
             x.target ?? null,
-            x.attendance ?? null,
+            k==="survey"?null:(x.attendance ?? null),
             T.modes[x.mode] || "",
             values(4),
             lab ? null : (x.actual ?? null),
@@ -468,12 +1022,12 @@
             x.diff ?? null,
             lab ? x.ours : null,
             [...new Set((x.records || []).map(historyState.origin))].join(" / "),
-            values(6),
+            k==="survey"?"":values(6),
             lab ? x.estimated : null,
           ]);
         }
       }
-    add("المستهدف والتنفيذ", rows);
+    add("الأرشيف الإقليمي", rows);
     const keep = [...c.archive.values()].filter(
       (r) =>
         r[8] !== "estimated" &&
@@ -499,10 +1053,14 @@
       latestCache = { key, value: model.latest(...key) };
     return latestCache.value;
   };
+  let buildFailed=false;
   function reset() {
+    forgetStock(true);
+    model.reset?.();buildFailed=false;
+    dockExecutiveChat(false);
     window.OPMYearReview?.reset();
     historyState.reset();
-    category = "survey";
+    category = "all";
     labKind = "fit";
     trend = "compare";
     expanded = false;
@@ -513,6 +1071,7 @@
     request = null;
     lastRead = 0;
     closeProof();
+    failedTeam27.clear();
     team = network = {};
     extract = null;
     lastProblem = "";
@@ -522,20 +1081,42 @@
     gapPage = 0;
     metric = "survey";
     mode = "compare";
+    buildJob=null;modelCache.length=0;firstDefer=false;
     dataKey = current = painted = null;
     bar.hidden = true;
+    reading.hidden=true;root.removeAttribute("inert");
     bar.querySelector("small").textContent = "";
     issueKind = "all";
     userMetric = false;
+    panel.removeAttribute("data-tools-open");
+    more.setAttribute("aria-expanded","false");
     root.replaceChildren();
     root.hidden = true;
     panel.removeAttribute("data-daily-review");
   }
+  // A failed staff source is unavailable immediately. Keep the independent
+  // SAP and other service feeds. Previously loaded or imported counts may
+  // never slip back into the active view during an asynchronous rebuild.
+  const failedTeam27=new Set();
+  function forgetStaff27(key){
+    failedTeam27.add(key);
+    if(!team[key]&&!network[key])return;
+    const live={...network};
+    delete live[key];
+    network=live;
+    closeProof();
+    buildJob=null;
+    modelCache.length=0;
+    dataKey=painted=latestCache=current=null;
+    root.replaceChildren();
+    chooseData();
+    queue();
+  }
   function chooseData() {
-    team = { ...network };
+    const previous=team;team = { ...network };
     if (extract) {
       for (const key of ["periodic", "initiative"]) {
-        if (!team[key] || team[key].homeOnly || team[key].saved) team[key] = extract[key];
+        if (!failedTeam27.has(key) && (!team[key] || team[key].homeOnly || team[key].saved)) team[key] = extract[key];
       }
       if (
         !window.__CHECKUP_EXECUTION_STATE__?.periodic?.byUser ||
@@ -543,6 +1124,7 @@
       )
         team.sap = { rows: extract.bookings, through: extract.through, extract: true };
     }
+    if(Object.keys(team).length===Object.keys(previous).length&&Object.keys(team).every(k=>team[k]===previous[k]))team=previous;
   }
   function redraw() {
     chooseData();
@@ -556,6 +1138,7 @@
       if (file.size > 3000000) throw Error("size");
       const packet = model.readExtract(JSON.parse(await file.text()));
       if (sid !== session() || sid !== token) return;
+      failedTeam27.clear(); // An explicit new import is a new source.
       extract = packet;
       lastProblem = "";
     } catch {
@@ -585,16 +1168,16 @@
       request ||
       !active() ||
       !visible() ||
-      (!refresh && Date.now() - lastRead < (errors.length ? 60000 : 300000))
+      (!refresh && calendar.format(new Date(lastRead))===today() && Date.now() - lastRead < (errors.length ? 60000 : 300000))
     )
       return;
-    window.OPMYearReview?.load(refresh);
+    if(refresh) window.OPMYearReview?.load(true);
     const ctrl = (request = new AbortController()),
-      sid = token;
+      sid = token, scope27=context27();
     const tasks = ["periodic", "initiative"];
     errors = [];
     queue();
-    const capabilityRead = Promise.resolve(window.__opmTransport52?.init?.(refresh)).catch(() => []);
+    const capabilityRead = window.OPMYearReview ? [] : Promise.resolve(window.__opmTransport52?.init?.(refresh)).catch(() => []);
     if (refresh) {
       Promise.resolve()
         .then(() => window.loadCheckupSourceSheets?.(true))
@@ -604,9 +1187,10 @@
         .catch(() => {});
     }
     const features = await capabilityRead;
-    if (request !== ctrl || sid !== session()) return;
-    const legacy = features?.includes("teamWorkReadV1") && !features.includes("teamDailyV1");
+    if (request !== ctrl || scope27!==context27() || sid !== session()) return;
+    const legacy = false;
     async function read(params) {
+      if (params.op === "teamDailyV1") return window.__opmGatewayAuthCall(params, 45000, ctrl.signal);
       const url = new URL(window.OPM_GATEWAY_URL || window.OPM_CONFIG.gateway);
       url.search = new URLSearchParams(params);
       return window.__opmReadGvizDirect(url.href, {
@@ -627,7 +1211,7 @@
         getRoster(),
         read({
           op: "q",
-          book: "1Ln-hAr4e3lbVU5bOltC7RFKo_OfCrinBtpPUd6z4pmI",
+          book: "1OPM27_ADMIN_TEAM___________________________",
           gid,
           tq,
           headers: "1",
@@ -644,15 +1228,16 @@
       return model.adapt(source, sheet.table.rows, list.people);
     }
     const result = await Promise.allSettled(
-      tasks.map(async (source) => {
+      tasks.map((source) => (async()=>{
         let reply;
         if (legacy) reply = await prior(source);
         else {
           try {
             reply = await read({ op: "teamDailyV1", source });
+            if(reply?.gw?.reasonCode==="missing_source") throw Error("roster");
             if (!features?.length && reply?.status !== "ok") throw Error("contract");
           } catch (err) {
-            if (ctrl.signal.aborted || features?.length) throw err;
+            if (ctrl.signal.aborted || features?.length || window.OPMYearReview) throw err;
             reply = await prior(source);
           }
         }
@@ -667,21 +1252,31 @@
             (r) =>
               Array.isArray(r) &&
               r.length === (source === "periodic" ? 7 : 5) &&
-              /^2026-\d\d-\d\d$/.test(r[0]),
+              /^2027-\d\d-\d\d$/.test(r[0]),
           )
         )
           throw Error("daily");
+        const prev=network[source];
+        if(await unchanged(prev,reply,ctrl.signal))return prev;
         return reply;
-      }),
+      })().catch(error=>{
+        if(request===ctrl&&!ctrl.signal.aborted&&scope27===context27()&&sid===session())forgetStaff27(source);
+        throw error;
+      })),
     );
-    if (request !== ctrl || ctrl.signal.aborted || sid !== session()) return;
+    if (request !== ctrl || ctrl.signal.aborted || scope27!==context27() || sid !== session()) return;
     const next = {};
     result.forEach((item, i) => {
       const key = tasks[i];
-      if (item.status === "fulfilled") next[key] = { ...item.value, readAt: Date.now() };
+      if (item.status === "fulfilled") {
+        failedTeam27.delete(key);
+        next[key]=item.value===network[key]&&!item.value.saved?item.value:{...item.value};
+        next[key].readAt=Date.now();next[key].saved=false;
+      }
       else {
-        if (network[key]) next[key] = { ...network[key], saved: true };
-        errors.push(["الكشف الدوري", "المبادرات"][i]);
+        failedTeam27.add(key);
+        errors.push(["الكشف الدوري", "المبادرات"][i]+
+          (item.reason?.message==="roster"?" · راجع قائمة الفريق الخاصة":""));
       }
     });
     if (roster && !next.initiative && !next.periodic) {
@@ -707,13 +1302,39 @@
       reset();
       token = next;
     }
-    if (token) historyState.start();
-    if (!token || !active()) {
+    if(lastContext27!==context27())invalidateContext27();
+    if (token && active()) historyState.start();
+    if (!token || !active() || document.hidden) {
+      if(stock?.ctrl||!token||!active())forgetStock();
+      buildJob=null;
+      dockExecutiveChat(false);
+      readStatus(false);
+      if(request){request.abort();request=null;lastRead=0;}
+      window.OPMYearReview?.cancel?.();
+      historyState.pause();
       closeProof();
       return;
     }
-    report = window.__opmExecutiveReport;
-    if (!report) return;
+    // Year-wide session sources. Period selection is always local.
+    if(mode==="compare" && ["all",...model.areas].includes($("dailyOpRegion").value||"all")){
+      root.hidden=false;
+      panel.dataset.dailyReview="compare";
+      if(!current)updateBar(true);
+      readStatus(true);
+      window.OPMYearReview?.load();
+      void fetchDaily();
+    }
+    if(mode==="compare"&&["dailyOpDateFrom","dailyOpDateTo"].some(id=>$(id).value&&!$(id).value.startsWith("2027-"))){
+     forgetStock(true);buildJob=null;dataKey=painted=current=null;closeProof();
+     root.hidden=false;root.removeAttribute("inert");reading.hidden=true;
+     renderExecutive(null,false);
+     return;
+   }
+   report = window.__opmExecutiveReport;
+    if (!report || !selected27(report)) {
+      if(mode==="compare"&&!selected27(current)){closeProof();root.inert=true;}
+      return;
+    }
     const supported = report.scope === "all" || model.areas.includes(report.scope);
     const on = supported && mode === "compare";
     if (panel.dataset.dailyReview !== (on ? "compare" : "overview"))
@@ -721,19 +1342,27 @@
     root.hidden = !on;
     updateBar(on);
     if (!on) {
+      if(stock)forgetStock();
+      buildJob=null;
+      readStatus(false);
+      if(request){request.abort();request=null;lastRead=0;}
+      historyState.pause();
       closeProof();
       return;
     }
-    void fetchDaily();
-    const baseFacts = window.__opmExecutive.facts();
+    const baseFacts = window.__opmExecutive.readyFacts();
+    if(!baseFacts){
+      if(!window.__opmExecutive.pending)window.renderDailyRegionalData?.();
+      return;
+    }
     const facts = window.OPMYearReview?.adapt(baseFacts) || baseFacts,
       labInfo = facts.annual ? null : window.__opmGoogleAttendanceSource?.();
     historyState.rebuild(facts);
     historyState.checkpoint(facts);
     void historyState.sync();
     const town = window.__singleTown?.() ? window.__banhaQalyoubSubFilter : "";
-    const from = report.from || "2026-01-01",
-      to = report.to || (today() > "2026-12-31" ? "2026-12-31" : today());
+    const from = report.from || "2027-01-01",
+      to = report.to || (today() > "2027-12-31" ? "2027-12-31" : today());
     const ready = { ...report.ready, initiative: report.ready.initiative && report.ready.reference };
     if (facts.input.sources?.periodic?.byUser === false) ready.periodic = false;
     if (extract) {
@@ -741,17 +1370,19 @@
       if (needsSAP !== !!team.sap) chooseData();
     }
     if (facts.annual) {
-      ready.lab = !!facts.input.snapshot;
-      ready.ours = !!facts.input.snapshot?.audit;
+      ready.lab = facts.ready.lab;
+      ready.ours = facts.ready.ours;
       ready.periodic = !!facts.input.sources?.periodic?.byUser;
     }
     const audit = facts.annual
       ? facts.input.snapshot?.audit
       : facts.input.snapshot?.audit || (labInfo?.loaded ? labInfo.auditRows : null);
+    const archive=historyState.map;
+    const archiveShape=archiveSignature(archive,from,to);
     const key = [
       facts,
       team,
-      historyState.revision,
+      archiveShape,
       from,
       to,
       report.scope,
@@ -760,106 +1391,177 @@
       labInfo?.columns,
       ...Object.values(ready),
     ];
-    if (!dataKey || key.some((v, i) => v !== dataKey[i])) {
-      dataKey = key;
-      if (to < "2026-01-01" || from > "2026-12-31" || from < "2026-01-01" || to > "2026-12-31" || from > to)
-        current = null;
-      else {
-        const range = facts.lastLabRange;
-        const lab = facts.annual
-          ? facts.annualRows
-          : range?.from === from && range.to === to
-            ? range.rows
-            : window.__opmLabExecutive?.compare(from, to);
-        current = model.build({
-          facts,
-          team,
-          ready,
-          lab,
-          audit,
-          from,
-          to,
-          scope: report.scope,
-          town,
-          labFields: facts.annual ? undefined : labInfo?.columns,
-          archive: historyState.map,
-        });
-        gapPage = 0;
-        issueKind = "all";
-        if (!current.people.some((p) => p.id === person)) person = "";
-        if (!userMetric) {
-          const list = current.comparison(current.ledger).slice(0, 6);
-          const options = list.filter((r) => r.diff != null && (r.actual || r.logged));
-          metric = (
-            options.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0] ||
-            list.find((r) => r.actual || r.logged) ||
-            list[0]
-          ).key;
+    if (!sameKey(dataKey,key)) {
+      const valid=to >= "2027-01-01" && from <= "2027-12-31" && from >= "2027-01-01" && to <= "2027-12-31" && from<=to;
+      function accept(result){
+        buildFailed=false;current=result;dataKey=key;
+        if(!current)return;
+        gapPage=0;issueKind="all";
+        if(!current.people.some(p=>p.id===person))person="";
+        if(!userMetric){
+          const list=current.comparison(current.ledger).slice(0,6);
+          const options=list.filter(r=>r.diff!=null&&(r.actual||r.logged));
+          metric=(options.sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff))[0]||list.find(r=>r.actual||r.logged)||list[0]).key;
         }
-        current.from = from;
-        current.to = to;
-        current.town = town;
-        current.label =
-          report.scope === "all"
-            ? town
-              ? "قويسنا و" + (town === "banha" ? "بنها" : "قليوب")
-              : "قويسنا وبنها وقليوب"
-            : report.scope === model.areas[1] && town
-              ? town === "banha"
-                ? "بنها"
-                : "قليوب"
-              : labels[report.scope];
-        if (!current.dates.includes(day)) day = current.dates[0];
+        current.annual27=!!facts.annual;current.scope=key[5];
+        current.from=from;current.to=to;current.town=town;
+        current.label=key[5]==="all"
+          ? town ? "قويسنا و"+(town==="banha"?"بنها":"قليوب") : "قويسنا وبنها وقليوب"
+          : key[5]===model.areas[1]&&town ? town==="banha"?"بنها":"قليوب" : labels[key[5]];
+        const span=from+"|"+to;
+        const changed=span!==stockRange;
+        if(changed||!current.dates.includes(day))day=current.dates[0];
+        if(changed||!stockDate||stockDate<from||stockDate>to)stockDate=to;
+        stockRange=span;
+        if(current.days.has(stockDate))day=stockDate;
+      }
+      if(!valid){buildJob=null;accept(null);}
+      else{
+        for(let i=modelCache.length-1;i>=0;i--)if(modelCache[i].key[0]!==facts||modelCache[i].key[1]!==team)modelCache.splice(i,1);
+        const cached=modelCache.find(x=>sameKey(x.key,key));
+        if(cached){buildJob=null;accept(cached.model);}
+        else{
+          if(buildJob&&sameKey(buildJob.key,key)){readStatus(true);return;}
+          const range=facts.lastLabRange;
+          const lab=facts.annual?facts.annualRows:range?.from===from&&range.to===to?range.rows:window.__opmLabExecutive?.compare(from,to);
+          const input={facts,team,ready,lab,audit,from,to,scope:report.scope,town,labFields:facts.annual?undefined:labInfo?.columns,archive};
+          const save=result=>{modelCache.push({key,model:result});while(modelCache.length>3)modelCache.shift();};
+          const work=(facts.events?.length||0)+(facts.canonicalLab?.entries?.length||0)+(audit?.length||0)+(lab?.length||0)+(team.periodic?.rows?.length||0)+(team.initiative?.rows?.length||0);
+          const reused=model.project?.(modelCache.at(-1)?.model,input);
+          if(model.buildAsync&&work>2500){
+            // A single animation-frame deferral coalesces an already in-flight team read.
+            // If the read is slow, proceed with the partial data on the following frame.
+            if(!current&&request&&!lastRead&&!Object.keys(team).length&&!firstDefer){firstDefer=true;queue();return;}
+            const sourceFence=()=>[sourceEpoch,window.OPMYearReview?.lastGood,window.OPMYearReview?.pending,
+              window.__opmReferenceRevision,window.__dataRevision,window.__CHECKUP_EXECUTION_STATE__];
+            const job=buildJob={key,sid:token,scope:key[5],from,to,context:context27(),rawFrom:$("dailyOpDateFrom").value,rawTo:$("dailyOpDateTo").value,fence:sourceFence()};
+            readStatus(true);
+            const alive=()=>buildJob===job&&session()===job.sid&&active()&&visible()&&!document.hidden&&context27()===job.context&&
+              window.__opmExecutive.readyFacts()===baseFacts&&team===key[1]&&sameKey(job.fence,sourceFence())&&
+              ($("dailyOpRegion").value||"all")===job.scope&&$("dailyOpDateFrom").value===job.rawFrom&&$("dailyOpDateTo").value===job.rawTo;
+            (reused?Promise.resolve(reused):model.buildAsync(input,alive)).then(result=>{
+              if(result){result.annual27=!!facts.annual;result.town=town;}
+              return prepare(result,alive);
+            }).then(result=>{
+              if(buildJob!==job)return;
+              const newestArchive=historyState.map;
+              const newestShape=archiveSignature(newestArchive,from,to);
+              const validResult=result&&alive()&&newestShape===archiveShape&&(window.OPMYearReview?.adapt(baseFacts)||baseFacts)===facts;
+              buildJob=null;
+              if(validResult){result.archive=newestArchive;save(result);accept(result);}
+              queue();
+            }).catch(err=>{
+              if(buildJob!==job)return;
+              buildJob=null;dataKey=key;buildFailed=true;
+              if(current&&(current.scope!==key[5]||current.from!==from||current.to!==to||current.town!==town))current=null;
+              console.error("تعذر تجهيز الموقف التنفيذي",err);queue();
+            });
+            return;
+          }
+          buildJob=null;const result=reused||model.build(input);save(result);accept(result);
+        }
       }
     }
+    if(current&&current.archive!==archive)current.archive=archive;
+    if(current&&!buildFailed)loadStock(current);
+    readStatus(!!current);
+    bar.querySelector("[data-refresh]").disabled=!!request||!!buildJob||root.hasAttribute("inert");
     const stale =
       facts.annualFailed ||
       facts.input.sources?.cached ||
       facts.input.sources?.error ||
       facts.input.snapshot?.info?.excel?.cached ||
       labInfo?.error;
-    const nextPaint = [current, request, day, metric, stale, lastRead, person, layout];
-    if (painted && nextPaint.every((v, i) => v === painted[i])) return;
-    const staffOnly = current && painted && nextPaint.slice(0, 6).every((v, i) => v === painted[i]);
-    closeProof();
-    painted = nextPaint;
-    const focus = root.contains(document.activeElement) ? document.activeElement?.dataset.focus : null;
-    const scroll = root.querySelector(".dr-scroll")?.scrollLeft;
-    const opened = root.querySelector(".rv-fold")?.open;
-    const open = root.querySelector(".dr-audit[open]");
-    if (staffOnly) {
-      const staff = root.querySelector(".dr-persons");
-      staff.outerHTML = table(current, current.summary.byDay);
-    } else
-      root.innerHTML = current
-        ? content(current, stale)
-        : '<p class="dr-alert">اختر فترة داخل ٢٠٢٦ لمراجعة المستهدف والتنفيذ.</p>';
-    if (opened && root.querySelector(".rv-fold")) root.querySelector(".rv-fold").open = true;
-    const chosen = root.querySelector(".rv-col.chosen"),
-      plot = chosen?.parentNode;
-    if (plot && plot.scrollWidth > plot.clientWidth)
-      plot.scrollLeft =
-        chosen.getBoundingClientRect().left -
-        plot.getBoundingClientRect().left +
-        chosen.clientWidth / 2 -
-        plot.clientWidth / 2;
-    if (open?.classList.contains("dr-audit") && root.querySelector(".dr-audit"))
-      root.querySelector(".dr-audit").open = true;
-    renderArchive();
-    if (scroll && root.querySelector(".dr-scroll")) root.querySelector(".dr-scroll").scrollLeft = scroll;
-    if (focus)
-      Array.from(root.querySelectorAll("[data-focus]"))
-        .find((b) => b.dataset.focus === focus)
-        ?.focus({ preventScroll: true });
+    current && (current.staleMap={survey:!!network.initiative?.saved,initiative:!!network.initiative?.saved||!!facts.input.sources?.cached||!!facts.input.sources?.error,clinic:!!network.periodic?.saved,lab:!!facts.annualFailed});
+    const nextPaint = [current, request, day, metric, stale, lastRead,historyState.delayed,historyState.revision,person,layout,archive];
+    nextPaint.push(network.periodic?.saved,network.initiative?.saved,window.OPMYearReview?.pending);
+    nextPaint.push(historyState.busy,historyState.canClear,historyState.status,stockDate,stockVersion);
+    if(sameKey(painted,nextPaint))return;
+    if(current&&!showArchive&&painted&&painted[7]!==historyState.revision&&
+       nextPaint.every((v,i)=>i===7||i===10||v===painted[i])&&root.querySelector(".ev-pages")&&!root.querySelector("#drProof[open]")){
+      painted=nextPaint;
+      switchView(current);
+      return;
+    }
+    if(root.querySelector("#drProof[open]"))return;
+    painted=nextPaint;
+    renderExecutive(current,stale);
   }
+  function dockExecutiveChat(on){
+    const fab=$("opmChatFab"),tools=bar.querySelector(".dr-actions");
+    if(!fab||!tools)return;
+    if(on&&active()&&session()){
+      if(fab.parentNode!==tools)tools.appendChild(fab);
+    }else if(fab.parentNode===tools)document.body.appendChild(fab);
+  }
+  const executiveSmall=window.matchMedia("(max-width:620px)");
+  function syncDateMenu(){
+    const menu=panel.querySelector(".ex-date-menu"),label=menu?.querySelector("[data-ex-range]");
+    const from=$("dailyOpDateFrom")?.value,to=$("dailyOpDateTo")?.value;
+    if(!label)return;
+    const selected=from&&to?(from===to?execDate(to):"من "+(from.slice(0,7)===to.slice(0,7)?Number(from.slice(8)):execDate(from))+" إلى "+execDate(to)):"اختر الفترة";
+    if(label.textContent!==selected)label.textContent=selected;
+  }
+  panel.addEventListener("change",ev=>{if(ev.target.id==="dailyOpDateFrom"||ev.target.id==="dailyOpDateTo")syncDateMenu();});
+  const more=document.createElement("button");
+  more.type="button";more.className="ev-options";
+  more.textContent="خيارات";
+  more.title="اختصارات الفترة والسجل والطباعة والتصدير";
+  const extraTools=panel.querySelector(".ex-secondary");
+  extraTools.id="dailyRegionalTools";
+  more.setAttribute("aria-controls",extraTools.id);
+  more.setAttribute("aria-expanded","false");
+  extraTools.before(more);
+  more.addEventListener("click",()=>{
+    const open=more.getAttribute("aria-expanded")!=="true";
+    more.setAttribute("aria-expanded",String(open));
+    panel.toggleAttribute("data-tools-open",open);
+    extraTools.open=open;
+    const menu=root.querySelector(".ex-day-menu");
+    if(menu)menu.open=open;
+  });
+  function tuneExecutiveTools(){
+    if(mode==="compare"){
+      const opened=panel.hasAttribute("data-tools-open");
+      for(const el of panel.querySelectorAll(".ex-secondary,.ex-day-menu")){
+        if(el.open!==opened)el.open=opened;
+        delete el.dataset.execNarrow;
+      }
+      return;
+    }
+    for(const details of panel.querySelectorAll(".ex-secondary,.ex-day-menu")){
+      const narrow=executiveSmall.matches;
+      if(details.dataset.execNarrow!==String(narrow)){
+        details.open=!narrow;
+        details.dataset.execNarrow=String(narrow);
+      }
+    }
+  }
+  executiveSmall.addEventListener("change",()=>{tuneExecutiveTools();const menu=panel.querySelector(".ex-date-menu");const compact=bar.dataset.view==="compare"&&executiveSmall.matches;if(menu){menu.open=!compact;menu.dataset.compact=String(compact);}syncDateMenu();});
   function updateBar(on) {
+    tuneExecutiveTools();
+    const menu=panel.querySelector(".ex-date-menu");
+    const compact=!!on&&executiveSmall.matches;
+    if(menu&&menu.dataset.compact!==String(compact)){menu.open=!compact;menu.dataset.compact=String(compact);}
+    syncDateMenu();
+    dockExecutiveChat(on);
+    for(const option of $("dailyOpRegion").options){
+      if(option.value!=="all"&&!model.areas.includes(option.value))option.hidden=!!on;
+    }
+    // Scope wording describes the two-region comparison; other dashboard scopes remain untouched.
+    for(const [id,label] of [["dailyOpDateFrom","من"],["dailyOpDateTo","إلى"]]){
+      const el=$(id).closest("label")?.querySelector("span");
+      setText(el,on?label:label+" تاريخ");
+    }
+    const allOption=$("dailyOpRegion")?.querySelector('option[value="all"]');
+    if(allOption){const label=on?"قويسنا وبنها وقليوب":"جميع المناطق";if(allOption.textContent!==label)allOption.textContent=label;}
     bar.hidden = false;
     bar.dataset.view = on ? "compare" : "overview";
     for (const b of bar.querySelectorAll("[data-mode]"))
       b.setAttribute("aria-pressed", String(b.dataset.mode === bar.dataset.view));
     const actions = bar.querySelector(".dr-actions");
     actions.hidden = !on;
-    actions.querySelector("[data-refresh]").disabled = !!request;
+    actions.querySelector("[data-refresh]").disabled = !!request||!current||root.hasAttribute("inert");
     const time = lastRead
       ? new Date(lastRead).toLocaleTimeString("ar-EG", {
           timeZone: "Africa/Cairo",
@@ -894,16 +1596,19 @@
     next.focus({ preventScroll: true });
     next.click();
   });
-  function state({ diff, actual, logged }) {
+  function state({ diff, actual, logged, key }) {
+    if(key==="initiative"&&diff!=null)return diff===0?["ok","فرق العدد 0"]:[diff>0?"less":"more",(diff>0?"الحجز أكثر بـ ":"التمريض أكثر بـ ")+n(Math.abs(diff))];
     return diff == null
       ? ["na", "غير متاح"]
       : !actual && !logged
         ? ["na", "لا نشاط"]
         : diff === 0
           ? ["ok", "مطابق"]
-          : diff > 0
-            ? ["less", "نقص " + n(diff)]
-            : ["more", "زيادة " + n(-diff)];
+          : ["fit","psa"].includes(key)
+            ? ["less", diff<0?"غير مطابق "+n(-diff):"راجع الفرق "+n(diff)]
+            : diff > 0
+              ? ["less", "نقص " + n(diff)]
+              : ["more", "زيادة " + n(-diff)];
   }
   function badge(m) {
     const [k, label] = m.partial ? ["more", "جزئي"] : state(m);
@@ -918,7 +1623,7 @@
     const period = c.from === c.to ? fmt(c.to) : fmt(c.from) + " – " + fmt(c.to);
     function side(kind, title, sign) {
       const rows = active.filter((m) => sign * m.diff > 0);
-      const count = rows.reduce((v, m) => v + Math.abs(m.diff), 0);
+      const count = rows.length;
       const amount = new Map();
       for (const m of rows) amount.set(m.key, (amount.get(m.key) || 0) + Math.abs(m.diff));
       const peak = [...amount].sort((a, b) => b[1] - a[1])[0];
@@ -937,8 +1642,8 @@
     </header>`;
   }
   const legend = `<span class="dr-key"><span>الفعلي</span><span>المسجّل</span></span>`;
-  const sapTab = "MOH · SAP_دوري_2026_AUTO";
-  const excelTab = "MOH · Excel_Sync";
+  const sapTab = "MOH · SAP_دوري_2027_AUTO";
+  const excelTab = "MOH · sync excel 2027";
   const actualInfo = {
     survey: [
       "الموقع · سجل استبيانات الأورام",
@@ -948,25 +1653,20 @@
     fit: [
       "MOH · تابة MOH",
       "موقف I وتاريخ التنفيذ J",
-      "استلام FIT مرة واحدة للشخص في اليوم. يُبيّن تفصيل اليوم إن استُخدم تاريخ النتيجة.",
+      "استلام FIT المطابق لتسجيلنا، في يوم التسجيل نفسه وللمجموعة نفسها.",
     ],
     psa: [
       "MOH · تابة MOH",
       "موقف O وتاريخ التنفيذ P",
-      "سحب PSA مرة واحدة للشخص في اليوم. يُبيّن تفصيل اليوم إن استُخدم تاريخ النتيجة.",
+      "سحب PSA المطابق لتسجيلنا، في يوم التسجيل نفسه وللمجموعة نفسها.",
     ],
     initiative: [
-      "MOH · SAP_مبادرة_2026_AUTO",
-      "A رقم العامل · B تاريخ الحجز Created On",
-      "يُحسب حجز واحد لكل عامل في اليوم. تتحدد منطقة العامل من البيانات المرجعية.",
+      "MOH · SAP_مبادرة_2027_AUTO",
+      "حساب حجز مستقل ويوم موثّق",
+      "لا يُستخدم Changed by أو اسم منفّذ المبادرة لإثبات الحجز.",
     ],
-    periodic: [sapTab, "C · General-Per", "حجز دوري واحد للعامل في اليوم."],
-    repeat: [sapTab, "C · Consul - Gen", "تردد واحد للعامل في اليوم."],
-    combined: [
-      sapTab,
-      "C · General-Per + Consul - Gen",
-      "عدد حجوزات الدوري مضافًا إليه التردد دون السمعيات.",
-    ],
+    periodic: [sapTab, "C · General-Per", "يُعدّ الساب مرة في يوم الأداء لنوع الدوري. العمود D لمنطقة الحجز."],
+    repeat: [sapTab, "C · Consul - Gen", "التردد مستقل عن الدوري بنفس قاعدة إزالة التكرار."],
   };
   const registeredInfo = {
     survey: [
@@ -974,16 +1674,19 @@
       "F · عمل استبيان علي الوزارة",
       "مجموع الاستبيانات الجديدة، دون الاستبيانات السابقة أو إجمالي المراجعات.",
     ],
-    initiative: ["المبادرات", "M · مبادرة الأمراض المزمنة", "مجموع حجوزات المبادرة المسجلة للتمريض."],
-    fit: ["Excel_Sync", "H · استلام أنبوبة FIT", "عدد حالات الاستلام بقيمة «نعم» المنسوبة لأفراد التمريض."],
-    psa: ["Excel_Sync", "I · موقف تحليل PSA", "عدد حالات «تم سحب العينة» المنسوبة لأفراد التمريض."],
+    initiative: ["المبادرات", "M · مبادرة الأمراض المزمنة", "تسجيلات مبادرة الأمراض المزمنة في M. الاستبيان F والمراجعات H خارج هذا العدد."],
+    fit: [
+      "sync excel 2027",
+      "H وI · استلام أنبوبة FIT",
+      "الاستلام المؤكد وفق علم الخادم دون تسليم الكوب، بما فيه غير المنسوب.",
+    ],
+    psa: ["sync excel 2027", "J · موقف تحليل PSA", "السحب المؤكد وفق علم الخادم، بما فيه غير المنسوب."],
     p1: ["الكشف الدوري", "G · P1", "مجموع تسجيلات P1."],
     p2: ["الكشف الدوري", "H · P2", "مجموع تسجيلات P2."],
-    periodic: ["الكشف الدوري", "G + H · P1 + P2", "مجموع عمودَي الحجز دون التردد."],
+    periodic: ["الكشف الدوري", "G + H · P1 + P2", "عمل الفريق المسجّل في بندي الدوري دون التردد."],
     repeat: ["الكشف الدوري", "J · Consulation", "مجموع زيارات التردد المسجلة."],
-    combined: ["الكشف الدوري", "G + H + J · P1 + P2 + التردد", "العمود L للمراجعة فقط، ولا يدخل في الجمع."],
   };
-  const sapKind = (k) => ["periodic", "repeat", "combined"].includes(k);
+  const sapKind = (k) => ["periodic", "repeat"].includes(k);
   function describe(c, k, actual) {
     const info = actual ? actualInfo[k] : registeredInfo[k];
     if (!info) return [];
@@ -996,19 +1699,22 @@
       : lab
         ? null
         : c.team[["survey", "initiative"].includes(k) ? "initiative" : "periodic"];
-    if (actual && sapKind(k)) {
-      field += " · B تاريخ الأداء · D المستخدم Changed by";
+    if(actual&&k==="initiative"){
+      field+=" · "+(c.initiativeDateField||"تاريخ الحجز غير متاح");
+      formula+=" الحجز لا يثبت تقديم الرعاية.";
+    } else if (actual && sapKind(k)) {
+      field += " · "+(c.dateField||"تاريخ غير متاح")+" · D منطقة الحجز";
       formula +=
-        " الحسابات المعتمدة فقط. قويسنا WAAHM63 وARAHMA01، بنها AMABDE33، قليوب AHUSSI10. تُستبعد الحسابات الأخرى والحجوزات المتعارضة.";
+        " تُحسب حسابات الحجز المعتمدة حسب المنطقة. تُستبعد الحسابات الأخرى والحجوزات المتعارضة.";
     } else if (!actual) {
-      book = lab ? excelTab : "الطب المهني · " + book;
-      if (lab) formula += " التاريخ K ومسؤول العيادة L. المقارنة مع سجل المعمل في MOH.";
+      book = lab ? "MOH · " + window.OPMYearReview.labSource : "الطب المهني · " + book;
+      if (lab) formula += " التاريخ L ومسؤول العيادة M. المقارنة مع سجل المعمل في MOH.";
       else
         formula +=
           " التاريخ B، والمسؤول " +
           (info[0] === "المبادرات" ? "E" : "F") +
           (src?.homeOnly ? "، والتوزيع حسب مقر التمريض." : "، والمنطقة C.") +
-          " ثناء تُحسب لرامي وعلا لهشام.";
+          " تُقبل الأسماء المعتمدة عند وجود تطابق فريد فقط.";
     }
     const stamp = src?.extract
       ? "ملف خاص حتى " + fmt(src.through)
@@ -1031,6 +1737,24 @@
     dialog?.close?.();
     dialog?.remove();
   }
+  function showSimplePerson(id,region,k,multi){
+    const c=current;if(!c||!session()||!visible()||!id||!region)return;
+    const keys=activityKeysFor(k),group=multi?c.ledger:[...c.days.get(day).values()];
+    const row=projection(c).get(services.find(r=>r.k===k).id).people.find(r=>r.person.id===id&&r.region===region);
+    if(!row)return;
+    closeProof();
+    const when=multi?"":day,span=multi?fmt(c.from)+" – "+fmt(c.to):fmt(day);
+    const cell=(metric,label)=>{
+      const v=row.values[metric];if(!v)return `<div class="dr-line"><span>${label}</span><b>—</b></div>`;
+      return `<div class="dr-line"><span>${label}</span><span>${figure(v[0],metric,"logged",when,region,id,"solo")}${v[1]?` · مشترك ${figure(v[1],metric,"logged",when,region,id,"joint")}`:""}</span></div>`;
+    };
+    const dlg=document.createElement("dialog");dlg.id="drProof";dlg.setAttribute("aria-labelledby","drProofName");
+    dlg.innerHTML=`<header><div><small>شغل الفريق</small><h2 id="drProofName">${e(row.person.name)}</h2></div><button type="button" autofocus aria-label="إغلاق">×</button></header>
+      <div class="dr-proofbody"><p>${e(areaName(c,region))} · <bdi dir="ltr">${span}</bdi></p><section><h3>تفاصيل التسجيل</h3>${k==="clinicTotal"?cell("periodic","الدوري")+cell("p1","P1")+cell("p2","P2")+cell("repeat","التردد"):k==="samples"?cell("fit","استلام FIT")+cell("psa","سحب PSA"):k==="initiative"?cell("initiative","المبادرة · M"):cell("survey","استبيانات جديدة")}<p>المشترك محسوب مرة واحدة في إجمالي الفريق.</p></section></div>`;
+    root.append(dlg);dlg.querySelector("header button").onclick=closeProof;
+    dlg.onclick=ev=>{if(ev.target===dlg)closeProof();};dlg.onclose=()=>{dlg.remove();queue();};
+    if(dlg.showModal)dlg.showModal();else dlg.setAttribute("open","");
+  }
   function traceParts(c, group, k, actual, value) {
     if (!value) return "";
     const totals = new Map();
@@ -1040,7 +1764,7 @@
     if (actual && sapKind(k)) {
       const selected = new Set(group.map((r) => r.date + "|" + r.region));
       if (c.team.sap) {
-        const accounts = ["WAAHM63", "ARAHMA01", "AMABDE33", "AHUSSI10"];
+        const accounts = ["قويسنا ١", "قويسنا ٢", "بنها", "قليوب"];
         for (const [date, ...v] of c.team.sap.rows) {
           accounts.forEach((login, i) => {
             const region = model.areas[i < 2 ? 0 : 1];
@@ -1052,9 +1776,12 @@
             plus(login, (k === "repeat" ? 0 : v[2 * i]) + (k === "periodic" ? 0 : v[2 * i + 1]));
           });
         }
+      } else if(c.personDay||c.dateField){
+        for(const row of group)for(const source of row.clinic||[])
+          if(source?.hasBookings&&!source.invalid.includes(k))plus(source.area,source[k]);
       } else {
         for (const row of c.bookings?.values() || []) {
-          if (!selected.has(row.date + "|" + row.region) || (k !== "combined" && row.protocol !== k))
+          if (!selected.has(row.date + "|" + row.region) || row.protocol !== k)
             continue;
           if (c.town && row.region === model.areas[1] && row.town !== c.town) continue;
           plus(row.users.size === 1 ? [...row.users][0] : "أكثر من حساب لنفس الحجز", 1);
@@ -1071,7 +1798,7 @@
       for (const row of group) plus(areaName(c, row.region), c.total([row], k, "actual"));
     }
     if (!totals.size || [...totals.values()].reduce((a, b) => a + b, 0) !== value) return "";
-    return `<details class="dr-audit-split"><summary>${actual ? (sapKind(k) ? "حسب مستخدم الحجز" : "حسب المنطقة") : "تسجيلات الأفراد"} · ${n(value)}</summary>
+    return `<details class="dr-audit-split"><summary>${actual ? (sapKind(k) ? "حسب منطقة الحجز" : "حسب المنطقة") : "تسجيلات الأفراد"} · ${n(value)}</summary>
        ${[...totals]
          .sort((a, b) => b[1] - a[1])
          .map(([name, v]) => `<div class="dr-line"><bdi>${e(name)}</bdi><b>${n(v)}</b></div>`)
@@ -1080,10 +1807,11 @@
   function showProof(el) {
     const c = current;
     if (!session() || !visible() || !c) return;
+    if(!["activity-total","balance","daily4"].includes(el.dataset.side))ensureSummary(c);
     closeProof();
     const { proof: k, side, when, area, id, part } = el.dataset;
     const period = when ? fmt(when) : c.from === c.to ? fmt(c.to) : fmt(c.from) + " – " + fmt(c.to);
-    const group = (when ? c.summary.byDay.get(when) : c.ledger).filter((r) => !area || area === r.region);
+    const group = (when ? [...(c.days.get(when)?.values()||[])] : c.ledger).filter((r) => !area || area === r.region);
     const meta = model.measures.find((m) => m[0] === k);
     let title =
       meta?.[1] ||
@@ -1099,13 +1827,36 @@
       }[k];
     const name = id ? c.people.find((p) => p.id === id)?.name : "";
     let body = "";
-    if (side === "balance") {
+    if(side==="daily4"){
+      if(!whole(c)||readDate(c)!==when)return;
+      [title,body]=balanceDetails(c,k,when);
+    }else if(side==="activity-total"&&k==="initiative"){
+      title="المبادرة · الحجز والتسجيل";
+      body=initiativeDetails(c,group,initiativePeriod(c,group),when,area);
+    }else if(side==="activity-total"){
+      const cached=projection(c).get(services.find(r=>r.k===k)?.id),total=(!when||c.from===c.to)&&(area?cached?.regional.get(area):cached?.total)||activityPeriod(c,k,group),keys=activityKeysFor(k),source=k==="samples"?"تسجيل المعمل المطابق لتسجيلنا":k==="clinicTotal"?"حجز SAP":"تنفيذ الموقع";
+      title=serviceLabel(k);
+      const f=part==="details"?null:part;
+      const label=k==="samples"?"FIT + PSA":k==="clinicTotal"?"الدوري + التردد":"الاستبيانات";
+      const safe=(metric,side)=>c.total(group,metric,side);
+      const displayMetric=metric=>({fit:"استلام FIT",psa:"سحب PSA",periodic:"الدوري",repeat:"التردد",survey:"استبيانات جديدة"}[metric]);
+      const line=(metric)=>{
+        const cmp=c.comparison(group).find(v=>v.key===metric);
+        return `<div class="dr-line" data-proof-metric="${metric}"><span>${displayMetric(metric)}</span><span>${figure(cmp?.actual,metric,"actual",when,area)} / ${figure(cmp?.logged,metric,"logged",when,area)} · الفرق ${n(cmp?.diff)}</span></div>`;
+      };
+      const clinic=k==="clinicTotal",visits=total.visits;
+      const union=clinic&&visits?`<div class="dr-line" data-clinic-union><span>دوري فقط / دوري وتردد / تردد فقط</span><b>${visits.split.map(n).join(" / ")}</b></div>`:"";
+      const daily=clinic&&!when?`<details class="dr-audit-split"><summary>التفصيل حسب يوم الأداء</summary>${[...new Set(group.map(r=>r.date))].sort().map(d=>{const v=c.visitTotal(group.filter(r=>r.date===d));return `<div class="dr-line"><button type="button" class="dr-figure" data-proof-day="${d}">${fmt(d)}</button><b>${n(v?.count)}</b></div>`;}).join("")}</details>`:"";
+      const formula=total.anomalous?`<p>التداخل أو تعارض المنطقة يجعل الفرق الإجمالي غير مؤكد؛ حُسب الشخص مرة واحدة. راجع الفرق لكل نوع على حدة.</p><p>${source}: ${n(total.actual)} · تسجيل التمريض: ${n(total.logged)}</p>`:`<p>${source} − تسجيل التمريض = الفرق</p><p>${n(total.actual)} − ${n(total.logged)} = ${n(total.diff)}</p>`;
+      body=`<section><h3>${title} <b>${f?n(total[f]):""}</b></h3>${formula}${total.coverage?`<p>الفرق للمقارنات المشتركة فقط: ${n(total.matchA)} − ${n(total.matchL)} = ${n(total.matchedDiff)}. آخر يوم فعلي ${fmt(total.aLast)}، آخر يوم تمريض ${fmt(total.lLast)}.</p>`:""}<p>${label} · القيم حسب الفترة والمنطقة المختارتين.</p>${union}${keys.map(line).join("")}${k==="samples"?`<p>تسجيلنا · ${e(window.OPMYearReview.labSource)} لكل الأسماء · ${n(total.ours)}</p>`:""}${clinic?`<p>تصنيف الدوري في التمريض P1: ${n(c.total(group,"p1","counts"))} · P2: ${n(c.total(group,"p2","counts"))}</p>`:""}${daily}</section>`;
+      if(total.actual==null||total.logged==null)body+="<p>المصدر غير مكتمل. لا يُحسب الفرق بالتخمين.</p>";
+    }else if (side === "balance") {
       [title, body] = targetExplanation(c, when, k, part);
     } else if (side === "summary") {
       const notes = {
         rate: "نسبة التطابق = عدد المقارنات المتساوية ÷ المقارنات المتاحة النشطة × ١٠٠. تُحسب لكل يوم ومنطقة ونشاط. تُستبعد القيم الناقصة وحالات الصفر على الجانبين وصف المجموع.",
-        less: "مجموع الفروق الموجبة بين الفعلي والمسجّل لكل يوم ومنطقة ونشاط. لا تُخصم الزيادات من هذا الرقم.",
-        more: "مجموع الزيادات عندما يزيد تسجيل التمريض على التنفيذ الفعلي، لكل يوم ومنطقة ونشاط على حدة.",
+        less: "عدد المقارنات التي يزيد فيها المصدر عن تسجيل الفريق. لا تُخصم الزيادات من هذا الرقم.",
+        more: "عدد المقارنات التي يزيد فيها تسجيل الفريق على المصدر، لكل يوم ومنطقة ونشاط على حدة.",
         active:
           "عدد الأسماء المختلفة التي لها تسجيل فردي أو مشترك خلال اليوم، حتى لو عمل نفس الشخص في منطقتين.",
         unknown: "سجلات SAP ذات حساب غير معتمد أو فارغ أو متعارض من العمود D. لا تدخل في إجمالي المناطق.",
@@ -1142,6 +1893,7 @@
         const total = (metric) => {
           const z = c.coverage(group, metric, type);
           if (z.value === null || !id) return z.value;
+          if(metric==="initiative")return personM(c,group,id,part==="joint"?1:0);
           return group.reduce(
             (v, r) => v + (r.people.get(id)?.[part === "joint" ? "joint" : "solo"]?.[metric] || 0),
             0,
@@ -1170,14 +1922,9 @@
             fmt(scope.last) +
             " ضمن البيانات المتاحة. لا يُحسب فرق لإجمالي ناقص.";
         else if (value === 0) note = "المصدر متاح ولم تُحسب حالات مطابقة داخل النطاق.";
-        const parts =
-          !actual && ["periodic", "combined"].includes(k)
-            ? ["p1", "p2", ...(k === "combined" ? ["repeat"] : [])]
-            : actual && k === "combined"
-              ? ["periodic", "repeat"]
-              : [];
+        const parts=!actual && k==="periodic"?["p1","p2"]:[];
         const label = actual
-          ? "الفعلي من الموقع"
+          ? (k==="initiative"||sapKind(k)?"حجز SAP":"الفعلي من الموقع")
           : part === "outside"
             ? "خارج الفريق"
             : part === "shared" || part === "joint"
@@ -1206,7 +1953,7 @@
             : summary.diff === 0
               ? "العددان متساويان"
               : state(summary)[1];
-        body = `<div class="dr-equation"><span>الفعلي − المسجّل</span><b dir="ltr">${n(summary.actual)} − ${n(summary.logged)} = ${n(summary.diff)}</b></div><p>${status}</p>`;
+        body = `<div class="dr-equation"><span>${k==="initiative"||sapKind(k)?"حجز SAP":"الفعلي"} − المسجّل</span><b dir="ltr">${n(summary.actual)} − ${n(summary.logged)} = ${n(summary.diff)}</b></div><p>${status}</p>`;
       }
       if (both && summary.diff === null)
         body += "<p>لا يمكن حساب الفرق قبل اكتمال المصدرين لنفس الفترة والمنطقة.</p>";
@@ -1218,7 +1965,7 @@
     dlg.id = "drProof";
     dlg.setAttribute("aria-labelledby", "drProofName");
     dlg.innerHTML = `<header><div><small>مصدر الرقم</small><h2 id="drProofName">${e(title)}</h2></div><button type="button" autofocus aria-label="إغلاق">×</button></header>
-    <div class="dr-proofbody"><p>${name ? e(name) + " · " : ""}${e(area ? areaName(c, area) : c.label)} · <bdi dir="ltr">${period}</bdi></p>${body}</div>`;
+    <div class="dr-proofbody"><p>${name ? e(name) + " · " : ""}${e(side==="daily4"?"كل المناطق":area ? areaName(c, area) : c.label)} · <bdi dir="ltr">${period}</bdi></p>${body}</div>`;
     root.append(dlg);
     dlg.querySelector("button").onclick = closeProof;
     dlg.onclick = (ev) => {
@@ -1247,16 +1994,16 @@
   });
 
   function comparison(rows, issues) {
-    const order = ["survey", "fit", "psa", "initiative", "periodic", "repeat", "combined"];
-    return `<section class="dr-card dr-comp"><header><h3>${icon("chart")} مقارنة الأنشطة</h3><small>التحاليل هنا من تسجيلنا · المس الرقم للمصدر</small></header>
-    <div class="dr-grid dr-tablehead"><span>النشاط</span><span class="dr-a">الفعلي<small>من الموقع</small></span><span class="dr-l">المسجّل<small>التمريض</small></span><span>الفرق</span></div>
+    const order = ["survey", "fit", "psa", "initiative", "periodic", "repeat"];
+    return `<section class="dr-card dr-comp"><header><h3>${icon("chart")} مقارنة الأنشطة</h3><small>التحاليل · تسجيلنا المؤهل مقابل ما طابقه بالمعمل · المس الرقم للمصدر</small></header>
+    <div class="dr-grid dr-tablehead"><span>النشاط</span><span class="dr-a">المصدر<small>تنفيذ أو حجز</small></span><span class="dr-l">المسجّل<small>التمريض</small></span><span>الفرق</span></div>
     ${order
       .map((key) => {
         const m = rows.find((x) => x.key === key);
-        const title = key === "combined" ? "مجموع الدوري والتردد" : m.title;
+        const title=m.title;
         const cell = (v, side, info) =>
-          `<button type="button" class="dr-num ${side === "actual" ? "dr-a" : "dr-l"}" ${proofAttr(key, side)} aria-label="${title} · ${side === "actual" ? "الفعلي" : "المسجل"} ${n(v)} · عرض المصدر"><b>${n(v)}</b>${info.partial ? "<small>جزئي</small>" : ""}</button>`;
-        return `<div class="dr-grid dr-item ${key === "combined" ? "dr-subtotal" : ""}" data-metric="${key}" data-chosen="${key === metric}">
+          `<button type="button" class="dr-num ${side === "actual" ? "dr-a" : "dr-l"}" ${proofAttr(key, side)} aria-label="${title} · ${side === "actual" ? (key==="initiative"||sapKind(key)?"حجز SAP":"الفعلي") : "المسجل"} ${n(v)} · عرض المصدر"><b>${n(v)}</b>${info.partial ? "<small>جزئي</small>" : ""}</button>`;
+        return `<div class="dr-grid dr-item " data-metric="${key}" data-chosen="${key === metric}">
         <button type="button" data-metric="${key}" data-focus="${key}" aria-pressed="${key === metric}" class="dr-activity"><i>${icon(key)}</i>${title}</button>
         ${cell(m.actual, "actual", m.a)}${cell(m.logged, "logged", m.l)}
         <button type="button" class="dr-diff" ${proofAttr(key, "diff")} aria-label="فرق ${title} وطريقة حسابه">
@@ -1292,29 +2039,29 @@
       .map(
         (
           m,
-        ) => `<button type="button" data-day="${m.date}" data-focus="graph${m.date}" aria-pressed="${m.date === day}" aria-label="${fmt(m.date)} · الفعلي ${n(m.actual)}، المسجل ${n(m.logged)}">
+        ) => `<button type="button" data-day="${m.date}" data-focus="graph${m.date}" aria-pressed="${m.date === day}" aria-label="${fmt(m.date)} · ${metric==="initiative"||sapKind(metric)?"حجز SAP":"الفعلي"} ${n(m.actual)}، المسجل ${n(m.logged)}">
     <span>${[m.actual, m.logged].map((v, i) => `<i ${proofAttr(metric, i ? "logged" : "actual", m.date)} style="height:${(100 * (v || 0)) / peak}%"><b>${n(v)}</b></i>`).join("")}</span><small>${short(m.date)}</small></button>`,
       )
       .join("")}</div>`
         : "";
     const composition = () => {
-      if (!["combined", "periodic"].includes(metric)) return "";
+      if (metric!=="periodic") return "";
       return `<div class="dr-breakout">المسجّل <bdi>P1 · ${figure(c.total(group, "p1", "counts"), "p1", "logged", day)}</bdi> <bdi>P2 · ${figure(c.total(group, "p2", "counts"), "p2", "logged", day)}</bdi> ${metric === "combined" ? "تردد · " + figure(c.total(group, "repeat", "counts"), "repeat", "logged", day) : ""}</div>`;
     };
     const total = c.comparison(group).find((m) => m.key === metric);
-    const sum = `<div class="dr-focusday"><bdi>${fmt(day)}</bdi><span>فعلي ${figure(total.actual, metric, "actual", day)}</span><span>مسجّل ${figure(total.logged, metric, "logged", day)}</span><button type="button" class="dr-diff" ${proofAttr(metric, "diff", day)}>${badge(total)}</button></div>`;
+    const sum = `<div class="dr-focusday"><bdi>${fmt(day)}</bdi><span>${metric==="initiative"||sapKind(metric)?"حجز SAP":"فعلي"} ${figure(total.actual, metric, "actual", day)}</span><span>مسجّل ${figure(total.logged, metric, "logged", day)}</span><button type="button" class="dr-diff" ${proofAttr(metric, "diff", day)}>${badge(total)}</button></div>`;
     const track = (v, title, logged, region) =>
       `<div class="dr-track ${logged ? "dr-logged" : ""}"><span>${title}</span><i><b style="width:${(100 * (v || 0)) / areaMax}%"></b></i>${figure(v, metric, logged ? "logged" : "actual", day, region)}</div>`;
     const areaRows = values
       .map(
         (m) => `<div class="dr-area">
       <div><strong>${areaName(c, m.region)}</strong><button type="button" class="dr-diff" ${proofAttr(metric, "diff", day, m.region)}>${badge(m)}</button></div>
-      ${track(m.actual, "الفعلي", false, m.region)}${track(m.logged, "المسجّل", true, m.region)}
+      ${track(m.actual, metric==="initiative"||sapKind(metric)?"حجز SAP":"الفعلي", false, m.region)}${track(m.logged, "المسجّل", true, m.region)}
     </div>`,
       )
       .join("");
     return `<section class="dr-card dr-detail ${chart ? "is-trend" : "is-day"}">
-      <header><h3>${icon(metric)}${selected.title}</h3>${legend}</header>
+      <header><h3>${icon(metric)}${selected.title}</h3>${metric==="initiative"||sapKind(metric)?legend.replace("الفعلي","حجز SAP"):legend}</header>
       ${chart}${sum}
       <div class="dr-distribution">${areaRows}</div>
       ${composition()}
@@ -1327,11 +2074,14 @@
     survey: "استبيانات",
     fit: "استلام FIT",
     psa: "سحب PSA",
-    periodic: "حجز دوري",
+    periodic: "دوري",
     repeat: "تردد",
-    initiative: "حجز مبادرة",
-    combined: "الدوري والتردد",
+    initiative: "مبادرة",
   };
+  // A partial set of activity sources cannot establish that somebody was idle.
+  function staffIncomplete27(c, rows) {
+    return !rows?.length || activityKeys.some(key=>c.total(rows,key,"counts")==null);
+  }
   function staffCards(c, byDay, people) {
     const group = byDay.get(day);
     const ordered = activityKeys.includes(metric)
@@ -1351,7 +2101,7 @@
       const lines = ordered
         .flatMap((k) => {
           const pair = values[k];
-          if (!pair || !(pair[0] || pair[1])) return [];
+          if (!pair || k!=="initiative"&&!(pair[0] || pair[1])) return [];
           const [solo, shared] = pair;
           const split =
             k === "periodic"
@@ -1360,7 +2110,7 @@
           const percentage = totals[k] ? (100 * solo) / totals[k] : 0;
           return [
             `<span class="dr-entry ${k === metric ? "chosen" : ""}"><span>${activityLabels[k]}</span>
-        ${solo ? `<b ${proofAttr(k, "logged", day, r.region, r.person.id, "solo")}>${n(solo)}</b>` : ""}${shared ? `<em ${proofAttr(k, "logged", day, r.region, r.person.id, "joint")}>مشترك ${n(shared)}</em>` : ""}
+        ${solo||k==="initiative"&&solo===0 ? `<b ${proofAttr(k, "logged", day, r.region, r.person.id, "solo")}>${n(solo)}</b>` : ""}${shared||k==="initiative"&&shared===0 ? `<em ${proofAttr(k, "logged", day, r.region, r.person.id, "joint")}>مشترك ${n(shared)}</em>` : ""}
         ${person ? `${split}<span class="dr-personbar"><i style="width:${percentage}%"></i></span>` : ""}</span>`,
           ];
         })
@@ -1377,16 +2127,14 @@
         const active = rows.filter((r) => r.active),
           inactive = rows.filter((r) => !r.active);
         if (!rows.length) return "";
-        const amount = c.total(
-          group.filter((r) => r.region === region),
-          metric,
-          "counts",
-        );
+        const regional = group.filter((r) => r.region === region);
+        const incomplete = staffIncomplete27(c, regional);
+        const amount = c.total(regional, metric, "counts");
         return `<section class="dr-unit ${region === model.areas[0] ? "dr-q" : "dr-b"}">
       <div class="dr-unit-head"><h4><i></i>${areaName(c, region)}</h4>
       ${person ? "" : `<span><bdi>${activityLabels[metric]}</bdi> ${figure(amount, metric, "logged", day, region)}</span>`}</div>
       ${active.map(member).join("")}
-      ${inactive.length ? `<div class="dr-quiet"><small>بدون تسجيل ظاهر</small>${inactive.map((r) => `<button type="button" data-nurse="${e(r.person.id)}">${e(r.person.name)}</button>`).join("")}</div>` : ""}
+      ${incomplete ? `<p class="dr-empty">تسجيلات الأفراد غير مكتملة</p>` : inactive.length ? `<div class="dr-quiet"><small>بدون تسجيل ظاهر</small>${inactive.map((r) => `<button type="button" data-nurse="${e(r.person.id)}">${e(r.person.name)}</button>`).join("")}</div>` : ""}
       </section>`;
       })
       .filter(Boolean);
@@ -1396,11 +2144,21 @@
     </div>`;
   }
 
+  function personM(c,rows,id,index){
+    let result=null;
+    for(const r of rows){
+      if(c.total([r],"initiative","counts")==null)continue;
+      const value=c.initiativeStaffPair(r,id)?.[index];
+      if(value!=null)result=(result??0)+value;
+    }
+    return result;
+  }
   function profile(c) {
     const selected = c.people.find((p) => p.id === person);
     if (!selected) return "";
     const series = c.dates.map((d) => {
       const records = [...c.days.get(d).values()];
+      if(metric==="initiative")return {d,count:personM(c,records,person,0),joint:personM(c,records,person,1)};
       const activeRows = records.filter((r) => r.people.has(person));
       const hasData = records.every((r) => c.total([r], metric, "counts") !== null);
       const count = hasData ? activeRows.reduce((s, r) => s + r.people.get(person).solo[metric], 0) : null;
@@ -1472,7 +2230,7 @@
       return `<tr><th>${title}</th>${fields.map((k, i) => `<td data-title="${cols[i]}">${figure(c.total(byDay.get(day), k, type), k, "logged", day, "", "", type === "shared" ? "shared" : "")}</td>`).join("")}</tr>`;
     }
     return `<section class="dr-card dr-persons">
-    <header><h3>${icon("team")} تسجيلات الأفراد <span role="button" tabindex="0" ${proofAttr("active", "summary", day)} class="dr-count">${n(new Set(rows.filter((p) => p.active).map((p) => p.person.id)).size)} نشط</span></h3>
+    <header><h3>${icon("team")} تسجيلات الأفراد ${staffIncomplete27(c,byDay.get(day))?'<span class="dr-count" data-staff-incomplete>العدد غير مكتمل</span>':`<span role="button" tabindex="0" ${proofAttr("active", "summary", day)} class="dr-count">${n(new Set(rows.filter((p) => p.active).map((p) => p.person.id)).size)} نشط</span>`}</h3>
       <div class="dr-controls"><div class="dr-days">
       <button data-focus="older" data-day="${c.dates[idx + 1] || ""}" type="button" aria-label="اليوم الأقدم" ${idx + 1 >= c.dates.length ? "disabled" : ""}>${icon("forward")}</button>
       <select aria-label="يوم التفاصيل" data-focus="day" id="drDay">${c.dates.map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${fmt(d)}</option>`).join("")}</select>
@@ -1482,7 +2240,7 @@
     <div class="dr-layout"><div class="dr-tabs" role="group" aria-label="عرض شغل الأفراد">
       <button data-layout="cards" data-focus="cards" type="button" aria-pressed="${layout === "cards"}">${icon("team")}حسب المنطقة</button>
       <button data-layout="table" data-focus="table" type="button" aria-pressed="${layout === "table"}">${icon("list")}جدول تفصيلي</button>
-    </div><label>ترتيب حسب <select id="drSort" data-focus="order">${[...activityKeys, "combined"].map((k) => `<option value="${k}" ${metric === k ? "selected" : ""}>${activityLabels[k]}</option>`).join("")}</select></label></div>
+    </div><label>ترتيب حسب <select id="drSort" data-focus="order">${[...activityKeys].map((k) => `<option value="${k}" ${metric === k ? "selected" : ""}>${activityLabels[k]}</option>`).join("")}</select></label></div>
     ${
       layout === "cards"
         ? staffCards(c, byDay, people)
@@ -1509,7 +2267,7 @@
     <div class="dr-foot">اختر اسمًا لعرض تفاصيله. يُحسب العمل المشترك مرة واحدة في الإجمالي.</div>
     </section>`;
   }
-  function content(c, stale) {
+  function ensureSummary(c) {
     if (!c.summary) {
       const byDay = new Map(c.dates.map((d) => [d, [...c.days.get(d).values()]]));
       const rows = c.comparison(c.ledger),
@@ -1520,14 +2278,17 @@
         const comparisons = c.comparison([r]);
         for (const m of comparisons) {
           if (m.diff) diffKeys.add(m.key);
-          if (m.key === "combined") continue;
           if (m.diff) issues.push({ r, m });
           obs.push(m);
         }
       }
       c.summary = { byDay, rows, issues, diffKeys, header: hero(c, obs) };
     }
-    const { byDay, rows, issues, diffKeys, header } = c.summary;
+  }
+  function factsMissing27(c){
+    return c.ledger.some(row=>["fit","psa","survey"].some(k=>c.unresolved27(row,k,"actual")||c.unresolved27(row,k,"counts")));
+  }
+  function content(c, stale) {
     const notes = [];
     if (errors.length && !extract)
       notes.push(
@@ -1536,12 +2297,28 @@
           (Object.values(team).some((t) => t.saved) ? " · نعرض آخر قراءة ناجحة." : "."),
       );
     c.stale = stale;
+    c.sourceSaved=Object.values(c.team).some(t=>t.saved);
+    const stamp=ms=>new Date(ms).toLocaleString("ar-EG",{timeZone:"Africa/Cairo",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+    for(const [key,name] of [["periodic","كشف العيادة"],["initiative","المبادرات"]]){
+      const src=network[key];
+      if((request||src?.saved)&&src?.readAt)notes.push(name+" · آخر قراءة سليمة "+stamp(src.readAt));
+    }
+    if((stale||window.OPMYearReview?.pending)&&window.OPMYearReview?.lastGood)notes.push("المعمل · آخر قراءة سليمة "+stamp(window.OPMYearReview.lastGood));
+    if(historyState.delayed){
+      notes.push(historyState.readAt?"الأرشيف الإقليمي · آخر قراءة سليمة "+stamp(historyState.readAt):"الأرشيف الإقليمي غير متاح حاليًا.");
+    }
+    if(stale)notes.push("بعض المصادر غير مكتملة أو لم تتحدث. راجع التغطية قبل اعتماد الأرقام.");
 
+    return supplement(c)+(notes.length ? `<div class="dr-alert" role="status">${notes.map((msg) => `<div>${e(msg)}</div>`).join("")}</div>` : "");
+  }
+  function fillDetails(fold) {
+    if(!fold || !current || fold.querySelector(".dr-main"))return;
+    const c=current,stale=c.stale;
+    ensureSummary(c);
+    const { byDay, rows, issues, diffKeys, header } = c.summary;
     const outside = rows.slice(0, 6).filter((r) => r.outside);
     const allIssues = c.warnings.length + outside.length;
-    return `${board(c)}${supplement(c)}
-    ${notes.length ? `<div class="dr-alert" role="status">${notes.map((msg) => `<div>${e(msg)}</div>`).join("")}</div>` : ""}
-    <details class="rv-fold"><summary>تحليل الفترة وتفاصيل الأفراد · ${fmt(c.from)} – ${fmt(c.to)}</summary>${header}<div class="dr-main">${comparison(rows, diffKeys)}${detail(
+    fold.insertAdjacentHTML("beforeend",`${header}<div class="dr-main">${comparison(rows, diffKeys)}${detail(
       c,
       rows.find((r) => r.key === metric),
       byDay,
@@ -1555,18 +2332,50 @@
     ${c.unknown && report.scope === "all" ? `<p>حجوزات غير منسوبة خارج المقارنة · ${figure(c.unknown, "unknown", "summary")}</p>` : ""}
     ${c.warnings.map((w) => `<p>${fmt(w.date)} · ${labels[w.region] || "غير محدد"} · ${e(w.text)}</p>`).join("")}
     ${outside.map((m) => `<p>${m.title} · ${figure(m.outside, m.key, "logged", "", "", "", "outside")} خارج قائمة التمريض أو بدون اسم مطابق خلال الفترة.</p>`).join("")}
-    <p>نطاق الفريق هو تمريض قويسنا وبنها. ${Object.values(team).some((t) => t.homeOnly) ? "توزيع السجلات حسب مقر التمريض." : "تُحدد المنطقة حسب مكان أداء العمل في السجل."} تُنسب تسجيلات ثناء لرامي وعلا لهشام.</p>
-    <p>يُقارن استلام FIT وسحب PSA في Excel_Sync بسجل المعمل في MOH. تطابق الأعداد لا يؤكد تطابق هويات الحالات.</p>
-    ${c.legacyBookings ? "" : `<p>الدوري والتردد حسب مستخدم SAP. قويسنا <bdi>WAAHM63 / ARAHMA01</bdi>، بنها <bdi>AMABDE33</bdi>، قليوب <bdi>AHUSSI10</bdi>.</p>`}
+    <p>نطاق الفريق هو تمريض قويسنا وبنها. ${Object.values(team).some((t) => t.homeOnly) ? "توزيع السجلات حسب مقر التمريض." : "تُحدد المنطقة حسب مكان أداء العمل في السجل."} تُراجع الأسماء غير المحسومة خارج إجمالي الفريق.</p>
+    <p>يُقارن استلام FIT وسحب PSA في ${e(window.OPMYearReview.labSource)} بسجل المعمل في MOH. تطابق الأعداد لا يؤكد تطابق هويات الحالات.</p>
+    ${c.legacyBookings ? "" : `<p>الدوري والتردد حسب حساب الحجز الموثق في SAP لكل منطقة.</p>`}
     </div>
-    </details>${table(c, byDay)}</details>`;
+    </details>${table(c, byDay)}`);
+    paintIssues();
+  }
+  root.addEventListener("toggle",ev=>{
+    if(ev.target.matches(".rv-fold")&&ev.target.open)fillDetails(ev.target);
+  },true);
+  function openDetails(){
+    const fold=root.querySelector(".rv-fold");
+    if(fold){fold.open=true;fillDetails(fold);}
+  }
+  let closeAfterPrint=false;
+  window.addEventListener("beforeprint",()=>{
+    if(!active()||!visible()||!session())return;
+    closeAfterPrint=!root.querySelector(".rv-fold")?.open;
+    openDetails();
+  });
+  window.addEventListener("afterprint",()=>{
+    const fold=root.querySelector(".rv-fold");
+    if(closeAfterPrint&&fold)fold.open=false;
+    closeAfterPrint=false;
+  });
+  function canUseData(c){
+    return !!(c&&current===c&&active()&&visible()&&session()&&!root.hasAttribute("inert")&&
+      !request&&!buildJob&&!buildFailed&&!window.__opmExecutive?.pending&&!c.stale&&
+      !Object.values(c.team).some(t=>t.saved)&&!historyState.delayed&&!historyState.busy&&
+      c.archive===historyState.map&&painted?.[7]===historyState.revision&&
+      c.scope===($("dailyOpRegion").value||"all")&&
+      (!$("dailyOpDateFrom").value||c.from===$("dailyOpDateFrom").value)&&
+      (!$("dailyOpDateTo").value||c.to===$("dailyOpDateTo").value)&&
+      !window.OPMYearReview?.pending);
   }
   let exporting = false;
   async function exportData() {
     const c = current;
     if (exporting) return;
-    if (!c || request) {
-      window.uiToast?.("انتظر تحميل البيانات وحدد فترة داخل ٢٠٢٦.");
+    const exportScope=context27(),exportDay=stockDate,exportRevision=stockVersion;
+    const canExport=()=>c && active() && visible() && session() && context27()===exportScope && stockDate===exportDay && stockVersion===exportRevision && !stock?.ctrl &&
+      selected27(c) && current===c && canUseData(c) && !root.hasAttribute("inert") && !window.opmExecutivePending27();
+    if (!canExport()) {
+      window.uiToast?.(c?.stale||c?.sourceSaved||historyState.delayed||buildFailed?"التصدير متوقف حتى تتأكد قراءة المصادر. حدّث البيانات.":"انتظر تحميل البيانات وحدد فترة داخل ٢٠٢٧.");
       return;
     }
     const sid = session(),
@@ -1576,7 +2385,7 @@
     action?.setAttribute("aria-busy", "true");
     try {
       await window.__ensureExportLibraries?.();
-      if (!sid || session() !== sid || c !== current) return;
+      if (!canExport() || session()!==sid) return;
       const x = window.XLSX.utils,
         book = x.book_new();
       const add = (title, rows) => x.book_append_sheet(book, x.aoa_to_sheet(rows), title);
@@ -1585,9 +2394,9 @@
           "التاريخ",
           "المنطقة",
           "النشاط",
-          "الفعلي",
+          "المصدر · تنفيذ أو حجز",
           "تسجيل الفريق",
-          "الفرق (الفعلي − المسجل)",
+          "الفرق (المصدر − المسجل)",
           "الحالة",
           "منه مشترك",
           "خارج الفريق أو غير منسوب",
@@ -1602,17 +2411,41 @@
             m.actual,
             m.logged,
             m.diff,
-            state(m)[1],
+            m.partial?"جزئي":state(m)[1],
             m.shared,
             m.outside,
           ]);
       add("المقارنة اليومية", summary);
+      exportBalances(c,add);
+      add("المبادرة",[
+        ["التاريخ","المنطقة","حجز SAP","تسجيل التمريض · M","الحجز ناقص التسجيل","حالة المقارنة","عمود يوم الحجز"],
+        ...c.ledger.map(row=>{
+          const v=initiativePeriod(c,[row]);
+          return [row.date,areaName(c,row.region),v.actual,v.logged,v.diff,
+            v.logged==null&&v.actual!=null?"تسجيل التمريض غير متاح":v.actual==null&&v.logged!=null?"حجز SAP غير متاح":v.exact?"تغطية متطابقة":v.unresolved?"تحتاج مراجعة":v.coverage?"جزء متاح":"غير متاح",c.initiativeDateField?"«"+c.initiativeDateField+"»":"غير متاح"];
+        })
+      ]);
+      add("تسجيل العينات", [
+        ["من","إلى","المنطقة","مطابق المعمل لنفس اليوم FIT + PSA","التمريض FIT + PSA","غير مطابق (التمريض − المطابق)","غير مطابق للتغطية المشتركة فقط","أيام المطابقة","أيام التمريض"],
+        ...["all",...c.regions].filter(area=>area!=="all"||c.regions.length>1).map(area=>{
+          const total=activityPeriod(c,"samples",area==="all"?c.ledger:c.ledger.filter(row=>row.region===area));
+          return [c.from,c.to,area==="all"?c.label:areaName(c,area),total.actual,total.logged,total.diff==null?null:-total.diff,
+            total.coverage&&total.matchedDiff!=null?-total.matchedDiff:null,total.actualDays,total.loggedDays];
+        })
+      ]);
+      add("كشف العيادة", [
+        ["تاريخ الأداء","منطقة الحجز","إجمالي الكشف بالعيادة (أشخاص)","دوري فقط","دوري وتردد","تردد فقط","عمود يوم الأداء"],
+        ...c.ledger.map(r=>{
+          const v=c.visitTotal([r]);
+          return [r.date,areaName(c,r.region),v?.count??"غير متاح",...(v?.split||[null,null,null]),c.dateField?"«"+c.dateField+"»":"غير متاح"];
+        })
+      ]);
       const staff = [["التاريخ", "المنطقة", "الاسم", "نوع العمل", ...cols]];
       let index = 0;
       for (const date of c.dates) {
         if (++index % 24 === 0) {
           await new Promise((res) => setTimeout(res, 0));
-          if (sid !== session() || current !== c) return;
+          if (!canExport() || session()!==sid) return;
         }
         for (const r of c.individuals(date)) {
           if (selectedPerson && r.person.id !== selectedPerson) continue;
@@ -1623,15 +2456,16 @@
           }
         }
       }
-      if (sid !== session() || current !== c) return;
+      if (!canExport() || session()!==sid) return;
       add("أعمال الأفراد", staff);
       add("مصادر الأرقام", [
         ["النشاط", "الطرف", "المصدر", "الأعمدة", "طريقة الحساب", "التغطية"],
         ...model.measures.flatMap(([key, name]) =>
           [true, false].map((a) => [
             name,
-            a ? "الفعلي من الموقع" : "المسجّل بالتمريض",
-            ...describe(c, key, a),
+            a ? (key==="initiative"||sapKind(key)?"حجز SAP":"الفعلي من الموقع") : "المسجّل بالتمريض",
+            // Keep explanatory column labels out of the site's typed-date converter.
+            ...describe(c, key, a).map((value,i)=>i===1?value.replace(/(^|\s)تاريخ(?=\s|$)/g,"$1يوم"):value),
           ]),
         ),
       ]);
@@ -1643,9 +2477,13 @@
         ],
         [
           "التحاليل",
-          "صف الأفراد دون تكرار، والتفاصيل حسب نوع الفحص. فرق اليوم = تسجيل المعمل ناقص تسجيل التمريض. مقارنة الفترة القديمة تقارن تسجيلنا بالتمريض.",
+          "المطابق بالمعمل لنفس يوم تسجيل التمريض والمجموعة ونوع التحليل. الفرق هو المطابق ناقص التسجيل ضمن التغطية المشتركة. تُستبعد حالات المعمل فقط.",
         ],
         ["الفترة", c.from, c.to],
+        ["رصيد 11:00",whole(c)?readDate(c)+" · كل المناطق · قراءة واحدة لكل خدمة":"المستهدف الكلي خارج هذا النطاق"],
+        ["المبادرة","حجز SAP وتسجيل التمريض M رقمان مستقلان. الحجز وحده لا يثبت تقديم الرعاية."],
+        ["أشخاص التحاليل","FIT فقط وPSA فقط والاثنان معًا فئات متنافية. عدد العينات مستقل."],
+        ...(factsMissing27(c)?[["التغطية","توجد تسجيلات غير محسومة المنطقة. الأعداد المنسوبة فقط ظاهرة والفرق المتأثر محجوب."]]:[]),
         ["النطاق", c.label],
         [
           "ملف الاستكمال",
@@ -1655,11 +2493,14 @@
           "توزيع سجلات الطب المهني",
           Object.values(team).some((t) => t.homeOnly) ? "مقر التمريض حتى 30 نوفمبر" : "منطقة التنفيذ",
         ],
+        ...(failedTeam27.has("initiative")?[["التمريض","قراءة تابة المبادرات غير متاحة. لم يُستبدل تسجيل M أو F بصفر أو بعدد سابق."]]:[]),
+        ...(failedTeam27.has("periodic")?[["التمريض","قراءة الكشف الدوري غير متاحة."]]:[]),
         ["المشترك", "يظهر عند كل مشارك ويُحسب مرة واحدة في المقارنة."],
-        ["التسجيل", "الخلية الفارغة تعني بيانات غير متاحة."],
-        ["الدوري والتردد", "صف تجميعي لا يُجمع مع البنود المفصلة."],
+        ["التسجيل", "الغياب لا يساوي صفرًا. حضور الاستبيان فارغ لأنه غير منطبق. الشرطة تعني غير منطبق في ورقة الرصيد."],
+        ["كشف العيادة", "عدد الأشخاص مرة لكل يوم أداء. يُجمع عدد الأشخاص يومًا بيوم للفترة، والدوري والتردد قد يتداخلان. P1 وP2 تفاصيل الدوري."],
         ...c.warnings.map((w) => [w.date, labels[w.region] || "غير محدد", w.text]),
       ]);
+      if(!canExport())return;
       await window.__downloadReadyExcel(book, "مقارنة_التمريض_" + c.from + "_" + c.to + ".xlsx");
     } catch {
       window.uiToast?.("تعذّر تصدير المقارنة. أعد المحاولة.");
@@ -1682,30 +2523,24 @@
   for (const target of [bar, root])
     target.addEventListener("click", (ev) => {
       const b = ev.target.closest("button");
-      if (!b || !session()) return;
+      if (!b || !session() || b.id==="opmChatFab") return;
       const data = b.dataset;
+     if("sourcesToggle" in data)return;
+      if(data.proofDay){const selected=data.proofDay;closeProof();const picker=$("tgDay");if(picker){picker.value=selected;picker.dispatchEvent(new Event("change",{bubbles:true}));}return;}
+      if ("simplePerson" in data && b.closest(".rv-simple")){showSimplePerson(data.simplePerson,data.personRegion,data.activity,data.period==="1");return;}
       if (data.category || data.labkind || data.trend || "more" in data) {
         if (data.category) category = data.category;
         if (data.labkind) labKind = data.labkind;
         if (data.trend) trend = data.trend;
         expanded = "more" in data ? !expanded : false;
-        const prev = root.querySelector(".rv-board");
-        if (prev && current) {
-          prev.outerHTML = board(current);
-          renderArchive();
-          const chosen = root.querySelector(".rv-col.chosen"),
-            plot = chosen?.parentNode;
-          if (plot && plot.scrollWidth > plot.clientWidth)
-            plot.scrollLeft =
-              chosen.getBoundingClientRect().left -
-              plot.getBoundingClientRect().left +
-              chosen.clientWidth / 2 -
-              plot.clientWidth / 2;
+        if(current){
+          switchView(current);
+          if(!b.isConnected||b.closest(".ev-page[hidden]"))root.querySelector('.rv-tabs button[aria-pressed=true]')?.focus({preventScroll:true});
         }
         return;
       }
       if ("pull" in data) {
-        void historyState.pull(day);
+        void historyState.pull(readDate(current));
         return;
       }
       if ("arch" in data) {
@@ -1731,7 +2566,7 @@
       if ("cutoff" in data && extract) {
         const from = $("dailyOpDateFrom"),
           to = $("dailyOpDateTo");
-        if (!from.value || from.value > extract.through) from.value = "2026-01-01";
+        if (!from.value || from.value > extract.through) from.value = "2027-01-01";
         to.value = extract.through;
         to.dispatchEvent(new Event("change", { bubbles: true }));
         return;
@@ -1747,7 +2582,13 @@
         return;
       }
       if ("jump" in data) {
-        root.querySelector(".rv-team")?.scrollIntoView({ block: "center", behavior: "smooth" });
+       root.querySelector(".ev-page:not([hidden]) .ev-person")?.focus({preventScroll:true});
+       root.querySelector(".ev-page:not([hidden]) .ev-team")?.scrollIntoView({block:"nearest"});
+       return;
+     }
+     if (false) {
+        root.querySelector(".ex-team")?.scrollIntoView({block:"start",behavior:"auto"});
+        root.querySelector("button.ex-person")?.focus({preventScroll:true});
         return;
       }
       if (data.issues) {
@@ -1765,7 +2606,13 @@
         paintIssues();
         return;
       }
-      if ("nurse" in data) person = person === data.nurse ? "" : data.nurse;
+      if ("nurse" in data){
+        if(b.closest(".cx")){
+          metric=b.dataset.activity||"periodic";
+          userMetric=true;
+        }
+        openDetails();person=person===data.nurse?"":data.nurse;
+      }
       if (data.layout) layout = data.layout;
       if (data.mode) {
         if (
@@ -1779,21 +2626,25 @@
         }
         if (mode === data.mode && panel.dataset.dailyReview === data.mode) return;
         mode = data.mode;
+        panel.dataset.dailyReview=mode;
         window.renderDailyRegionalData?.();
       }
       if (data.metric) {
         metric = data.metric;
         userMetric = true;
       }
-      if (data.day && current && !current.dates.includes(data.day) && b.closest(".tg-days")) {
+      if (data.day && current && !stockDates(current).includes(data.day) && b.closest(".tg-days")) {
         const from = $("dailyOpDateFrom"),
           to = $("dailyOpDateTo");
         day = from.value = to.value = data.day;
         to.dispatchEvent(new Event("change", { bubbles: true }));
         return;
       }
-      if (data.day) day = data.day;
+      if (data.day)chooseStock(current,data.day);
+      if("balanceRetry" in data){loadStock(current,true);queue();return;}
       if ("refresh" in data) {
+        loadStock(current,true);
+        if(buildFailed){buildFailed=false;dataKey=null;}
         void fetchDaily(true);
         historyState.checkpoint(
           window.OPMYearReview?.adapt(window.__opmExecutive.facts()) || window.__opmExecutive.facts(),
@@ -1810,7 +2661,7 @@
       void historyState.load([...ev.target.files]);
       return;
     }
-    if (ev.target.id === "tgDay") day = ev.target.value;
+    if (ev.target.id === "tgDay")chooseStock(current,ev.target.value);
     if (ev.target.id === "drExtract") {
       void importExtract(ev.target.files?.[0]);
       return;
@@ -1819,7 +2670,7 @@
       metric = ev.target.value;
       userMetric = true;
     }
-    if (ev.target.id === "drDay") day = ev.target.value;
+    if (ev.target.id === "drDay")chooseStock(current,ev.target.value);
     if (ev.target.id === "drPerson") person = ev.target.value;
     sync();
   });
@@ -1831,7 +2682,7 @@
     "attendanceUpdated",
     "opmLabSnapshotUpdated",
   ])
-    document.addEventListener(name, queue);
+    document.addEventListener(name,()=>{if(["checkupSourcesUpdated","attendanceUpdated","opmLabSnapshotUpdated"].includes(name))sourceEpoch++;queue();});
   window.OPMSessionModules?.subscribe((ev) => {
     if (ev?.detail?.locked) {
       reset();
@@ -1847,38 +2698,28 @@
     attributes: true,
     attributeFilter: ["data-el-auth-role", "class"],
   });
-  let sampleTimer = 0;
-  function scheduleCapture() {
-    if (!session() || document.hidden || sampleTimer) return;
-    sampleTimer = setTimeout(() => {
-      sampleTimer = 0;
-      if (!session() || document.hidden || !window.__opmExecutive?.facts) return;
-      historyState.start();
-      if (window.OPMYearReview) return;
-      historyState.checkpoint({
-        input: {
-          master: window.__ALL_DATA_MASTER,
-          reference: window.__REFERENCE_WORKFORCE__,
-          referenceReady: window.__REFERENCE_WORKFORCE_READY__,
-          sources: window.__CHECKUP_EXECUTION_STATE__,
-          snapshot: window.__opmLabExecutive?.snapshot?.(),
-        },
-      });
-      void historyState.sync();
-    }, 2400);
+  function invalidateContext27(){
+    const next=context27();
+    if(next===lastContext27)return;
+    lastContext27=next;
+    forgetStock(true);
+    closeProof();
+    request?.abort();request=null;
+    window.OPMYearReview?.reset();
+    historyState.pause();
+    failedTeam27.clear();
+    lastRead=0;team={};network={};errors=[];person="";
+    buildJob=null;modelCache.length=0;firstDefer=false;
+    dataKey=latestCache=painted=current=null;
+    root.replaceChildren();root.inert=true;
+    if(session()&&active()&&visible())readStatus(true);
+    queue();
   }
-  for (const name of [
-    "visibilitychange",
-    "opmLabSnapshotUpdated",
-    "checkupSourcesUpdated",
-    "dashboardTabChanged",
-    "attendanceUpdated",
-    "dataUpdated",
-  ])
-    document.addEventListener(name, scheduleCapture);
-  setInterval(scheduleCapture, 90000);
-  scheduleCapture();
+  document.addEventListener("dashboardRegionChanged",invalidateContext27);
+  document.addEventListener("visibilitychange",queue);
   window.addEventListener("online", () => {
+    forgetStock();
+    if(session()&&active()&&visible()&&!document.hidden)window.OPMYearReview?.load(true);
     lastRead = 0;
     queue();
   });
