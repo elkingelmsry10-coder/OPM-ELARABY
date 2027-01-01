@@ -1,0 +1,907 @@
+/* Scoped additions to the V14 portal. */
+#opmOccupationalNav[hidden],
+#opmOccupational[hidden],
+.o27 [hidden],
+#qns27Remaining[hidden],
+html.el-auth-locked #opmOccupationalNav,
+html.el-auth-locked #opmOccupational {
+  display: none !important;
+}
+body[data-occupational="1"] main.wrap > :is(.dash-tabs, .tab-pane, .cku-panel, .opm-journey, .workspace-shell, .dash-content),
+body[data-occupational="1"] :is(#dashTabs, [data-dashboard-pane], #opmJourneyPanel, #checkupPanel, #opmQnsV9) {
+  display: none !important;
+}
+body[data-occupational="1"] #opmOccupational {
+  display: block !important;
+}
+body[data-occupational="1"] #initiativeActions .initiative-choice:not(#opmOccupationalNav) {
+  box-shadow: none !important;
+  background: transparent !important;
+}
+#opmOccupationalNav {
+  flex: 0 1 auto !important;
+  cursor: pointer;
+}
+#opmOccupationalNav .ref-initiative-icon svg {
+  width: 23px;
+  height: 23px;
+  display: block;
+}
+#opmOccupationalNav[aria-pressed="true"] {
+  border-color: #148476 !important;
+  background: rgba(27, 161, 141, 0.13) !important;
+}
+.o27,
+#qns27Remaining {
+  --mint: #0a766a;
+  --line: rgba(94, 138, 146, 0.28);
+  --wash: rgba(29, 157, 138, 0.075);
+  color: var(--ink, #163b40);
+  direction: rtl;
+  min-width: 0;
+  font:
+    600 14px/1.75 Cairo,
+    sans-serif;
+  text-align: right;
+  margin-block: 12px;
+}
+html[data-theme="dark"] :is(.o27, #qns27Remaining) {
+  --mint: #6ce2cf;
+  --line: #395565;
+  --ink: #e4eff4;
+}
+.o27 :where(button, input, select, summary),
+.years27 button,
+#qns27Remaining summary {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+.o27 :is(button, input, select),
+.years27 button {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  max-width: 100%;
+  min-height: 39px;
+}
+.o27 input {
+  cursor: text;
+  min-width: 0;
+}
+.o27 button:not(:disabled):hover,
+.o27 button[aria-pressed="true"],
+.o27 details[open] summary,
+.years27 button[aria-pressed="true"] {
+  background: var(--wash);
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.o27 button.primary27 {
+  color: white;
+  background: #08766c;
+}
+.o27 :is(button, input, select):focus-visible {
+  outline: 3px solid #19b8ab;
+  outline-offset: 2px;
+}
+.o27 button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.o27 :is(header, nav, .o27-tools),
+.years27,
+#labPick27 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 9px;
+}
+.o27 header {
+  justify-content: space-between;
+}
+.o27 :is(h2, p, dl, dd) {
+  margin: 0;
+}
+.o27 h2 {
+  font-size: clamp(17px, 2vw, 22px);
+}
+.o27 .o27-tools {
+  align-items: end;
+}
+.o27 label,
+#labPick27 label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  max-width: 100%;
+}
+.o27 small,
+.o27 dt {
+  opacity: 0.79;
+}
+.o27 details,
+.o27-summary span,
+#lab27Form,
+.o27-note,
+#qns27Remaining {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.o27 summary span,
+.o27-exam span {
+  color: var(--mint);
+  margin-inline-start: 16px;
+}
+.o27 dl,
+.o27-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.o27-summary span,
+.o27-note,
+.o27 dt {
+  background: var(--wash);
+}
+.o27 dt,
+.o27 dd {
+  padding: 5px 10px;
+}
+.o27-summary b {
+  display: block;
+  color: var(--mint);
+  font-size: 20px;
+}
+.o27-table {
+  max-width: 100%;
+  max-height: 55vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.o27-table table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  direction: rtl;
+  font-size: 13px;
+}
+.o27-table :is(td, th) {
+  border-bottom: 1px solid var(--line);
+  padding: 9px;
+  text-align: right;
+}
+.o27-table th {
+  color: white;
+  background: #116258;
+  position: sticky;
+  top: 0;
+}
+.o27-exam {
+  width: 100%;
+  text-align: right;
+  margin-block: 3px;
+}
+#labStatus27 {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+#labProgress27 {
+  accent-color: #08766c;
+}
+
+#clinicalPanel.following27 > :not(#follow27) {
+  display: none !important;
+}
+#opmLabSheetsBtn,
+#qns9LabSheetsBtn {
+  display: none !important;
+}
+#chronicPanel.blank27
+  :is(
+    #chronicMonths b,
+    #chronicDiseaseBars,
+    #chronicDailyGrid,
+    #chronicRowsInfo,
+    #chronicWorkDaysBadge,
+    #chronicPageInfo,
+    #chronicDrillTitle
+  ) {
+  visibility: hidden !important;
+}
+#chronicPanel.blank27 #chronicSourceStatus {
+  font-size: 0;
+}
+#chronicPanel.blank27 #chronicSourceStatus:after {
+  content: "٢٠٢٧";
+  font-size: 13px;
+}
+#checkupPanel .ckx-priority-head {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  justify-content: center !important;
+}
+#checkupPanel .ckx-priority-head button {
+  width: auto !important;
+  max-width: 100%;
+  flex: 0 1 auto !important;
+  padding-inline: 14px !important;
+}
+#checkupPanel .ckx-priority-head button[aria-pressed="true"] {
+  color: white !important;
+  background: #08766c !important;
+}
+#checkupPanel .ckx-workspace .years27 {
+  grid-column: 1/-1;
+}
+#qns9ExportBtn {
+  margin: 14px auto !important;
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+}
+#qns27Remaining {
+  max-height: 300px;
+  overflow: auto;
+}
+#opmAdminSourceBtn.opm-src-pill,
+.survey-source-link.svt-source-link {
+  display: inline-flex !important;
+  gap: 5px !important;
+  align-items: center !important;
+  height: 32px !important;
+  min-height: 30px !important;
+  box-shadow: none !important;
+  border-radius: 8px !important;
+  padding: 3px 9px !important;
+  background: transparent !important;
+  border: 1px solid rgba(8, 141, 126, 0.3) !important;
+}
+#opmAdminSourceBtn svg,
+.survey-source-link svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+.svd-input-num[aria-invalid="true"] {
+  outline: 2px solid #bd5235;
+}
+@media (max-width: 850px) {
+  #initiativeActions {
+    overflow-x: auto !important;
+    max-width: 100%;
+  }
+  #opmOccupationalNav {
+    flex-shrink: 0 !important;
+    min-width: 42px !important;
+  }
+  #opmOccupationalNav .ref-initiative-copy small {
+    display: none;
+  }
+  .o27 header,
+  .o27 .o27-tools {
+    align-items: stretch;
+  }
+  .o27 .o27-tools label {
+    flex: 1 1 125px;
+    min-width: 0;
+  }
+  .o27 nav button {
+    flex-grow: 1;
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .o27 .o27-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .o27 .o27-summary span {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .o27 input[type="file"] {
+    width: 100%;
+  }
+  .o27 {
+    max-width: 100%;
+    font-size: 13px;
+  }
+}
+body[data-occupational="1"] .ui-page-heading {
+  display: none !important;
+}
+@media (min-width: 851px) {
+  html body #initiativeActions {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    gap: 5px !important;
+  }
+  html body #initiativeActions .initiative-choice {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    gap: 5px !important;
+    justify-content: center !important;
+    padding: 5px 7px !important;
+    white-space: normal !important;
+  }
+  html body #initiativeActions .initiative-choice .ref-initiative-copy,
+  html body #initiativeActions .initiative-choice .ref-initiative-copy strong {
+    min-width: 0 !important;
+    text-align: center !important;
+    white-space: normal !important;
+    font-size: clamp(11px, 0.91vw, 14px) !important;
+    line-height: 1.45 !important;
+  }
+  html body #initiativeActions .initiative-choice .ref-initiative-icon {
+    width: 31px !important;
+    height: 31px !important;
+    flex: 0 0 31px !important;
+  }
+  html body #initiativeActions .initiative-choice .ref-initiative-icon svg {
+    width: 24px !important;
+    height: 24px !important;
+  }
+}
+@media (max-width: 850px) {
+  html body #initiativeActions #opmOccupationalNav strong {
+    font-size: 11px !important;
+  }
+}
+
+.qnsExportChoice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  cursor: pointer;
+  margin-block: 7px;
+}
+.qnsExportChoice input {
+  accent-color: #08766c;
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 850px) {
+  html body #initiativeActions:has(#opmJourneyNav:not([hidden])) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  html body #initiativeActions .initiative-choice#opmOccupationalNav .ref-initiative-copy strong {
+    font-size: 11px !important;
+  }
+  html body #initiativeActions .initiative-choice {
+    min-width: 0 !important;
+  }
+}
+
+/* One independent set of status buttons per service, including deferred. */
+html body #dashboardMain #checkupPanel .ckx-service-group article.ckx-service-panel .ckx-service-counts.states27{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important;align-items:stretch!important}
+html body #dashboardMain #checkupPanel article.ckx-service-panel:has(.states27){padding-inline:10px!important;min-width:0!important}
+html body #dashboardMain #checkupPanel .ckx-service-group article.ckx-service-panel .states27 button[data-ckx-mode]{display:flex!important;flex-flow:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;height:68px!important;min-width:0!important;width:100%!important;padding:5px 0!important;border-radius:9px!important}
+html body #dashboardMain #checkupPanel .ckx-service-group .states27 button[data-ckx-mode] span{font:700 clamp(10px,2.8vw,11px)/1.65 Cairo,sans-serif!important;white-space:normal!important;text-align:center!important}
+html body #dashboardMain #checkupPanel .ckx-service-group .states27 button[data-ckx-mode] bdi{font-size:17px!important}
+html body #dashboardMain #checkupPanel .ckx-service-group .states27 button[data-ckx-mode][aria-pressed="true"]{background:#0c7468!important;color:#fff!important}
+html body #dashboardMain #checkupPanel .ckx-service-group .states27 button[data-ckx-mode][aria-pressed="true"] *{color:white!important}
+@media(min-width:770px) and (max-width:1220px){html body #dashboardMain #checkupPanel .ckx-service-group :has(>article.ckx-service-panel:has(.states27)){grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important}}
+
+
+/* Isolated additions scoped to the portal. */
+body[data-occupational="1"] #uiSidebar > :is(#dashTabs,#auroraCheckupNav,#chronicSidebarNav,#mfPageShortcut,#uiNavCaption,.opm141-nav-control),body[data-occupational="1"] #uiSidebar :is(#qns9LabSheetsBtn,#opmLabSheetsBtn){display:none!important}
+#svcSide{display:flex;flex-flow:column;gap:4px;padding-inline:12px;overflow:auto;flex:1;margin-block:10px}
+#svcSide small{color:var(--muted,#688078);font:700 12px Cairo;padding:8px 10px 4px}
+#svcSide button,#svcMobile button,#newMenu button{font:700 14px Cairo;display:flex;align-items:center;gap:11px;border-radius:10px;cursor:pointer;background:none;border:1px solid transparent;text-align:start;padding:9px 13px;white-space:nowrap;color:inherit}
+#svcSide button:hover,#svcMobile button:hover,#newMenu button:hover{background:#108b7410}
+#svcSide button[aria-pressed=true],#svcMobile button[aria-pressed=true]{background:#1196801a;border-inline-start:3px solid #0d8a75;color:var(--mint,#0a7867)}
+#svcSide svg,#newMenu svg,#svcMobile svg,#svcPopup svg{color:#0f9383;flex:none;vertical-align:middle}
+#opmOccupational{background:transparent!important;padding:0!important;border:0!important;box-shadow:none!important;overflow:visible!important}
+#opmOccupational :is(.svc-toolbar,.svc-actions,.svc-record,.svc-chips),#svcEntry footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#opmOccupational .svc-toolbar,#svcEntry footer{justify-content:space-between}
+#opmOccupational .svc-toolbar small{color:var(--mint)}
+#opmOccupational .svc-toolbar h2{font-weight:800}
+#opmOccupational :is(.svc-filters,.svc-block,.svc-kpi),#lab27 .opm-lab-work-sources div{border:1px solid var(--line);border-radius:15px;background:var(--paper,#fbfdfb);padding:14px 17px;box-shadow:0 3px 9px #162b2305;min-width:0}
+:is(#opmOccupational,#lab27){--paper:#fafcfb;--strong:#0c7364}
+html[data-theme="dark"] :is(#opmOccupational,#lab27){--paper:#193038;--strong:#7be0ca}
+#opmOccupational .svc-search{flex:1 1 192px}
+#opmOccupational .svc-add{position:relative}
+#newMenu{position:absolute;z-index:50;top:calc(100% + 5px);left:0;width:max-content;max-width:78vw;padding:7px;background:var(--paper);border-radius:13px;border:1px solid var(--line);box-shadow:0 9px 24px #1d483732}
+#newMenu button{width:100%}
+#opmOccupational :is(.svc-kpis,.svc-split,.svc-fields){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:14px 0}
+#opmOccupational :is(.svc-split,.svc-fields){grid-template-columns:repeat(2,minmax(0,1fr))}
+#opmOccupational .svc-kpi{display:grid;gap:2px;text-align:right;transition:border-color .12s}
+#opmOccupational .svc-kpi:hover{border-color:var(--strong);background:var(--wash)}
+#opmOccupational .svc-kpi strong{font-size:27px;color:var(--strong);line-height:1.45;font-weight:800}
+#opmOccupational .svc-kpi span{font-weight:800;font-size:14px}
+#opmOccupational .svc-kpi small,#opmOccupational summary small{font-size:12px}
+#opmOccupational .svc-bar{display:grid;grid-template-columns:minmax(35%,auto) 1fr 28px;align-items:center;text-align:start;gap:11px;font-size:13px;width:100%;min-height:34px;padding:4px;border:none}
+#opmOccupational .svc-bar :is(i,em){display:block;background:#12857614;height:9px;border-radius:10px}
+#opmOccupational .svc-bar em{background:#178c7b}
+#opmOccupational .svc-block:nth-child(2) em{background:#528db1}
+#opmOccupational h3,#lab27 h3{margin:3px 0 8px;font-size:16px;font-weight:800}
+#opmOccupational .svc-report button{margin-top:8px}
+#opmOccupational #svcList details {padding:0;margin:0;border:0;border-top:1px solid var(--line);border-radius:0}
+#opmOccupational #svcList summary{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1.4fr;align-items:center;gap:8px;padding:11px 4px;font-size:13px}
+#svcList summary:hover{background:var(--wash)}
+#svcList summary span{margin:0}
+#svcList summary b{font-size:12px;color:var(--strong)}
+#opmOccupational time{direction:ltr;text-align:right}
+#opmOccupational .svc-record{padding:10px}
+#opmOccupational .svc-record p{flex:1}
+#opmOccupational #svcMobile{display:none!important}
+#opmOccupational .svc-chips span,#opmOccupational .svc-bio{padding:8px 14px;border-radius:10px;background:var(--wash);margin:4px 0}
+#svcEntry fieldset{border:1px solid var(--line);border-radius:12px;min-width:0;padding:8px 14px}
+#svcEntry legend{font-weight:800;color:var(--strong);padding-inline:6px}
+#svcEntry fieldset.svc-lock{border:0;display:grid;gap:14px;padding:0;margin:5px 0 14px}
+#svcEntry :is(input,select),#opmOccupational .svc-filters :is(input,select){width:100%;min-width:0}
+#svcEntry footer{position:sticky;bottom:-20px;background:var(--paper);padding-block:10px;border-top:1px solid var(--line)}
+#svcEntry footer p{font-size:12px;flex:1}
+#svcErrors:not(:empty){border-radius:9px;padding:10px 12px;background:#ca940f18}
+#opmOccupational #svcPopup,#dailyLabPanel dialog.o27-pop{position:fixed;inset:0;margin:auto;max-height:90dvh;max-width:94vw;width:min(860px,94vw);box-sizing:border-box;padding:20px;color:inherit;background:var(--paper);border-radius:18px;border:1px solid var(--line);box-shadow:0 20px 64px #102f3850;overflow:auto}
+#dailyLabPanel dialog.o27-pop{width:min(1020px,94vw)}
+.o27 dialog::backdrop{background:#152b3369;backdrop-filter:blur(3px)}
+.o27 dialog:not([open]){display:none!important}
+#lab27 .opm-lab-tools-entry{display:inline-flex;align-items:center;gap:6px;font-weight:800;background:var(--wash);border-color:var(--line);color:var(--mint)}
+#lab27 :is(.opm-lab-work-year,.opm-lab-target-filters,.opm-lab-work-sources){display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:9px 0}
+
+
+
+
+
+
+
+
+#lab27Form{margin:0!important;padding:3px!important;border:0!important}
+#lab27Form p{font-size:13px;margin:8px 0}
+#lab27 #labProgress27{accent-color:#108473}
+#lab27 #labStatus27{overflow-wrap:anywhere}
+
+html body[data-active-tab="dailyLab"]:has(#dailyLabPanel.labYear27) :is(#opmLabSheetsBtn,#qns9LabSheetsBtn){display:none!important}
+@media(max-width:1040px){
+ #opmOccupational #svcMobile{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #opmOccupational #svcMobile small{display:none}
+ #opmOccupational #svcMobile button{font-size:12px;gap:5px;padding:6px 4px;white-space:normal;justify-content:center;border-color:var(--line)}
+ #opmOccupational .svc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+ #opmOccupational .svc-split,#opmOccupational .svc-fields{grid-template-columns:minmax(0,1fr)}
+ #opmOccupational :is(.svc-filters,.svc-block,.svc-kpi){padding:10px}
+ #opmOccupational #svcMobile button{font-size:11px}
+ #opmOccupational #svcMobile svg{display:none}
+ #opmOccupational .svc-filters label{flex:1 1 40%;min-width:0}
+ #opmOccupational .svc-filters .svc-search{flex-basis:100%}
+ #opmOccupational .svc-filters button{flex:1}
+ #opmOccupational #svcList summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);font-size:12px}
+ #opmOccupational #svcList summary b{grid-column:1/-1}
+ #opmOccupational #svcPopup,#dailyLabPanel dialog.o27-pop{padding:12px}
+
+
+ #svcEntry footer{bottom:-12px}
+ #dailyLabPanel #lab27 .o27-tools label{min-width:0}
+ #lab27Form :is(input,select){min-width:0;width:100%}
+ #svcSide{display:none}
+}
+@media print{body[data-occupational="1"] #svcSide,#opmOccupational :is(.svc-actions,.svc-filters,#svcMobile,#svcBack,#svcPrint){display:none!important}}
+/* Keep the portal controls usable when a fourth destination is visible. */
+@media(max-width:850px){
+ html body .brand-header #initiativeSwitcher #initiativeActions:has(#opmOccupationalNav:not([hidden])){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;align-items:center!important}
+ html body .brand-header #initiativeSwitcher #initiativeActions:has(#opmOccupationalNav:not([hidden])) button.initiative-choice:not([hidden]):not(#opmJourneyNav):not(#opmTeamWorkNav){display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;min-height:44px!important;height:46px!important;padding:3px!important;gap:5px!important;width:100%!important}
+ html body .brand-header #initiativeSwitcher #initiativeActions:has(#opmOccupationalNav:not([hidden])) button.initiative-choice .ref-initiative-copy strong{font-size:11.5px!important;line-height:1.45!important}
+ html body .brand-header #initiativeSwitcher #initiativeActions:has(#opmOccupationalNav:not([hidden])) button.initiative-choice .ref-initiative-icon{width:24px!important;min-width:20px!important;height:24px!important;margin:0!important}
+ html body #dashboardMain .nova-context #regionalSwitcher{display:flex!important;flex-flow:column!important;height:auto!important;gap:4px!important;align-items:stretch!important}
+ html body #dashboardMain .nova-context #regionalSwitcher .regional-switcher-actions{width:100%!important;max-width:100%!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:2px!important}
+ html body #dashboardMain .nova-context #regionalSwitcher .regional-switcher-actions .regional-choice{width:100%!important;text-align:center!important;justify-content:center!important;min-height:32px!important;padding:3px!important}
+ html body #dashboardMain .nova-context #regionalSwitcher .regional-switcher-actions .regional-choice[hidden]{display:none!important}
+ html body #dashboardMain .nova-context #regionalSwitcher .regional-switcher-actions:has(.regional-choice[hidden]){display:flex!important}
+}
+html body[data-occupational="1"] .brand-header #initiativeSwitcher #initiativeActions .initiative-choice.active:not(#opmOccupationalNav){border-color:transparent!important;background:transparent!important;box-shadow:none!important}
+html body[data-occupational="1"] #uiSidebar .ui-sidebar-bottom #opmLabSheetsBtn,html body[data-active-tab="dailyLab"]:has(#dailyLabPanel.labYear27) #uiSidebar .ui-sidebar-bottom #opmLabSheetsBtn{display:none!important}
+#svcSide button{text-align:start;justify-content:flex-start}
+#svcPopup .svc-fields select{min-width:0}
+#svcPopup .svc-comparison{display:flex;flex-wrap:wrap;gap:10px}
+#svcPopup .svc-comparison label{flex:1 1 150px}
+#svcPopup .svc-comparison input{min-width:0;width:100%}
+#svcPopup .svc-comparison article{flex:1 1 235px;padding:15px;border:1px solid var(--line);border-radius:14px}
+#svcPopup .svc-comparison p{display:flex;justify-content:space-between;padding-block:10px;border-bottom:1px solid var(--line)}
+#svcPopup .svc-comparison output{color:var(--strong);font-weight:800}
+#lab27Work #labPick27 label{flex:1 1 190px}
+#lab27Work #labPick27 label select{width:100%}
+#lab27Work #labPick27:not(:empty){background:var(--wash);padding:12px;border-radius:10px}
+#lab27Work input[type=file]{padding:5px;max-width:100%}
+#lab27Work #labStatus27{overflow-wrap:anywhere;min-width:0}
+#lab27Work #labReview27 {min-width:0;width:100%}
+#lab27Work #lab27Form{overflow:hidden}
+#opmOccupational .svc-trends{margin-top:12px}
+
+html body #dailyLabPanel #lab27Work #labReview27 :is(.psf-toolbar,.table-export-bar){display:none!important}
+html body #dailyLabPanel #lab27 #lab27Work .o27-table{max-width:100%;overflow:auto;max-height:38vh}
+html body #dailyLabPanel #lab27 #lab27Work .o27-tools{gap:7px}
+html body #dailyLabPanel #lab27 #lab27Work #labDownload27{color:var(--mint);order:-1}
+@media(max-width:680px){
+ html body #opmOccupational .svc-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+ html body #opmOccupational .svc-actions button{font-size:13px}
+ html body #opmOccupational .svc-actions #new26{width:100%}
+ html body #opmOccupational .svc-actions #newMenu{right:0;left:auto}
+}
+
+
+#dailyLabPanel.labPairPending #dailyLabDashboard{display:none!important}
+#dailyLabPanel #lab27{padding:0!important;margin:0 0 6px!important;border:0!important;box-shadow:none!important;background:none!important}
+#dailyLabPanel #lab27>.opm-lab-work-year{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0!important;font-size:13px;font-weight:700}
+#dailyLabPanel #lab27 #opmLabWorkYear,#dailyLabPanel #lab27 #lab27Start{width:auto!important;min-height:34px!important;height:34px!important;min-width:0!important;flex:0 0 auto!important;padding:3px 12px!important;font:inherit!important;border-radius:10px!important}
+#dailyLabPanel #lab27 #lab27Start{display:inline-flex;align-items:center;gap:6px;margin-inline-start:auto!important;background:#08766c!important;color:white!important;border:1px solid #08766c!important;cursor:pointer}
+#dailyLabPanel #lab27 #lab27Start:hover{background:#04584f!important}
+#dailyLabPanel #lab27 #labNotice{padding:8px;font-size:13px}
+#dailyLabPanel #lab27Work #labManage27{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+#labManage27 summary{cursor:pointer;font-weight:bold}
+#dailyLabPanel #lab27Work :is(input,select){max-width:100%;min-width:0}
+#dailyLabPanel #lab27Work .o27-tools>*{max-width:100%}
+#dailyLabPanel #lab27Work #labHistory27 .o27-table{max-height:205px}
+#dailyLabPanel #lab27Work :is([hidden],.table-export-bar,.psf-toolbar){display:none!important}
+#dailyLabPanel #lab27Work #labCancel27{color:#a52a21;background:#fff2ed}
+#dailyLabPanel #lab27Work #labStatus27{user-select:text}
+
+
+/* Nursing handoff and the existing lab dialog share the portal typography. */
+html[data-el-auth-role="qc"]:not(.el-auth-locked) main.wrap > :not(#opmNursingHandoff),
+html[data-el-auth-role="qc"] :is(#svdOpenTrigger,#svdQcOverlay,#opmQnsV9,#opmQnsQcHost,#qns9OpenTrigger,#opmLabSheetsBtn,#opmMobBottomNav) {
+  display:none!important;
+}
+#opmNursingHandoff {
+  margin:24px auto; max-width:1050px; padding:clamp(18px,3vw,32px);
+  background:var(--card,#fff); border:1px solid var(--line,#bed0cd); border-radius:16px;
+  box-shadow:0 6px 24px #153f3810;
+}
+#opmNursingHandoff .handoff-head,#opmNursingHandoff .handoff-history-head {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+#opmNursingHandoff .handoff-head small { color:var(--mint,#08766c); font-size:13px; font-weight:700; }
+#opmNursingHandoff h1 {font-size:clamp(22px,3vw,31px);margin:6px 0;}
+#opmNursingHandoff h2 {font-size:18px;margin:6px 0;}
+#opmNursingHandoff fieldset {border:0;margin:16px 0 0;padding:0;min-width:0;}
+#opmNursingHandoff .handoff-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+#opmNursingHandoff .handoff-fields label {display:block;font-weight:650;}
+#opmNursingHandoff .handoff-fields :is(input,select) {display:block;width:100%;box-sizing:border-box;margin-top:5px;}
+#opmNursingHandoff .handoff-fields small {display:block;margin-top:5px;color:var(--muted,#526765);font-weight:400;overflow-wrap:anywhere;}
+#opmNursingHandoff .handoff-submit,#opmNursingHandoff .handoff-samples {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;}
+#opmNursingHandoff .handoff-submit {margin-top:16px;}
+#opmNursingHandoff .handoff-history {margin-top:20px;padding-top:14px;border-top:1px solid var(--line,#bed0cd);}
+#opmNursingHandoff .handoff-receipt {display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line,#bed0cd);}
+#opmNursingHandoff :is(code,span) {overflow-wrap:anywhere}
+#opmNursingHandoff [hidden],#labNursingQueue[hidden],#labPrint27[hidden] {display:none!important;}
+.handoff-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+#labNursingQueue {margin-top:12px;padding:12px;background:var(--wash,#eaf4f2);border:1px solid var(--line,#bed0cd);border-radius:10px;}
+#labNursingQueue summary {font-weight:700;cursor:pointer;}
+#labNursingList label {display:flex;align-items:center;gap:8px;margin-block:6px;overflow-wrap:anywhere;}
+#lab27Work #labNursingList input[type="checkbox"] {width:18px!important;min-width:18px!important;}
+#labNursingQueue .o27-tools label {white-space:normal;}
+@media(max-width:570px) {
+  #opmNursingHandoff {margin:12px auto;}
+  #opmNursingHandoff .handoff-fields {grid-template-columns:minmax(0,1fr);}
+}
+
+#opmNursingHandoff .n5-attach{grid-column:1/-1}
+#opmNursingHandoff #n5Drop{display:flex;align-items:center;justify-content:center;flex-direction:column;cursor:pointer;border:2px dashed #89b9b5;border-radius:16px;background:#f3faf9;color:#146762;gap:4px;padding:14px;overflow-wrap:anywhere;text-align:center;transition:background .16s,border-color .16s}
+#opmNursingHandoff #n5Drop:is(.over,:hover,.passed){background:#e2f6ee;border-color:#158471}
+#opmNursingHandoff #n5Drop.passed{border-style:solid}
+#opmNursingHandoff #n5Drop.failed{background:#fff2ef;border-color:#d48174;color:#923f2f}
+#n5Desc{font-size:12px}#n5Clear{margin-top:9px}
+#opmNursingHandoff .handoff-fields input#handoffFile{width:1px!important;height:1px!important;padding:0!important;min-height:0}
+.n5-progress{display:flex;gap:9px;flex-wrap:wrap;justify-content:space-between;font-weight:700;color:#16786e;margin-top:10px}
+#n5Meter{width:100%;height:11px;accent-color:#0d836c}
+.n5-badge{border-radius:20px!important;background:#b73934!important;color:white!important;padding:2px 9px!important;font-size:12px!important;white-space:nowrap}
+.n5-badge[hidden],#n5Seen[hidden]{display:none!important}
+#n5Days{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+#labNursingList label{border:1px solid #d5e5e3;background:var(--card,#fff);padding:12px;border-radius:12px;cursor:pointer}
+#labNursingList label:has(input:checked){border-color:#16786e;box-shadow:0 0 0 1px #16786e}
+#labNursingList small{display:block;color:var(--muted,#587176)}
+#labNursingList .n5-badge{margin-inline-start:auto}
+html body #dashboardMain #checkupPanel .ckx-service-group article.ckx-service-panel .ckx-service-counts.archive5{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#checkupPanel .b5book{background:var(--card,#fff);border:1px solid var(--line,#cce2df);border-radius:14px;padding:14px;margin:10px 0}
+#checkupPanel .b5book h3{font-size:16px;margin:0 0 10px}
+.b5line{display:grid;grid-template-columns:1.5fr repeat(4,1fr);gap:2px;text-align:center;padding:8px 0;font-size:14px;border-top:1px solid var(--line,#e3efed)}
+.b5line>:first-child{text-align:start}.b5line:last-of-type{background:#e2f5f0;color:#09675c;border-radius:9px;padding-inline:6px}
+.b5book small{display:block;margin-top:6px}
+@media(max-width:720px){#opmNursingHandoff .handoff-fields{grid-template-columns:1fr}.b5line{font-size:11px}#previewRibbon .handoff-demo-roles{display:flex!important;flex-wrap:wrap!important;justify-content:center;gap:4px}#previewRibbon .handoff-demo-roles button{font-size:11px!important;padding:4px 7px!important}}
+#opmOccupational .m5-facets,#opmOccupational .m5-main header{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#opmOccupational .m5-facets{margin:14px 0}
+#opmOccupational .m5-facets select{max-width:min(100%,330px)}
+#opmOccupational .m5-main header{justify-content:space-between;margin-bottom:8px}
+#opmOccupational .m5-main header h3{margin:0;font-size:16px}
+#opmOccupational .m5-main header select{max-width:135px;font-size:12px;min-height:34px;padding-block:2px}
+#opmOccupational #m5Report{margin-inline-start:auto}
+#opmOccupational .m5-tabs{display:flex;background:var(--wash,#e4f1ee);border-radius:12px;padding:3px;gap:1px}
+#opmOccupational .m5-tabs button{min-height:30px;padding:4px 13px;color:inherit;background:none;border:none;font:700 12px Cairo;box-shadow:none}
+#opmOccupational .m5-tabs button[aria-pressed=true]{background:var(--paper);color:var(--strong);box-shadow:0 1px 4px #003b3724}
+#opmOccupational .svc-split.m5-main{grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);gap:14px;align-items:stretch}
+#opmOccupational .m5-main .svc-block{margin:0;min-width:0}
+#opmOccupational .m5-main small{color:var(--muted,#5f7270);font-size:11px}
+#opmOccupational .m5-trend-box{position:relative;height:185px;margin:9px auto 14px;width:100%;direction:ltr}
+.m5-trend-box svg{width:100%;height:100%}
+#opmOccupational .m5-trend-box button{font:600 11px Cairo;position:absolute;top:0;transform:translateX(-50%);bottom:0;border:0;padding:0;background:transparent;box-shadow:none;color:inherit;overflow:visible}
+#opmOccupational .m5-trend-box button:hover{background:#0c90890b}
+.m5-trend-box button i{position:absolute;left:50%;transform:translate(-50%,-50%);border:2px solid #0a887c;background:var(--paper);width:9px;height:9px;border-radius:50%;font-style:normal;transition:.2s}
+.m5-trend-box button:is(:hover,:focus-visible) i{background:#149986;box-shadow:0 0 0 5px #15948325}
+.m5-trend-box button b{position:absolute;bottom:6px;left:50%;transform:translateX(-50%)}
+.m5-trend-box button span{position:absolute;top:95%;left:50%;transform:translateX(-50%);white-space:nowrap;color:var(--muted,#5d7877)}
+.m5-trend-box button:disabled i{border-color:#adcac7}
+.m5-donut{display:grid;grid-template-columns:minmax(90px,.82fr) minmax(0,1.2fr);gap:14px;min-height:200px;align-items:center}
+.m5-donut>div:first-child{position:relative;width:100%;max-width:180px;margin:auto}
+.m5-donut svg{display:block;width:100%;transform:none}
+.m5-donut circle{transition:opacity .2s}
+.m5-donut svg:has(circle:hover) circle:not(:hover){opacity:.55}
+.m5-donut>div>strong{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:26px;color:var(--strong);pointer-events:none}
+#opmOccupational .m5-category{display:grid;grid-template-columns:10px 1fr 25px 34px;gap:6px;text-align:start;align-items:center;width:100%;box-shadow:none;padding:7px 4px;border:0;border-bottom:1px solid var(--line,#d6e4e2);border-radius:0;font-size:12px;background:none;color:inherit;white-space:normal;overflow-wrap:anywhere}
+#opmOccupational .m5-category:hover{background:#15948310}
+#opmOccupational .m5-category i{width:10px;height:10px;border-radius:4px}
+#opmOccupational .m5-more{font-weight:700;font-size:13px;margin:12px 0}
+#opmOccupational .m5-more summary,#m5More summary{cursor:pointer}
+#opmOccupational #svcList{margin-top:14px}
+#opmOccupational .svc-kpis .svc-kpi{position:relative;overflow:hidden}
+#opmOccupational .svc-kpis .svc-kpi:after{content:"";position:absolute;right:0;top:18%;height:64%;width:4px;background:#0f9184;border-radius:5px}
+#opmOccupational .svc-kpis .svc-kpi:nth-child(2):after{background:#497eb2}
+#opmOccupational .svc-kpis .svc-kpi:nth-child(3):after{background:#9874b8}
+#opmOccupational .svc-kpis .svc-kpi:last-child:after{background:#de9a32}
+#svcList b,#opmOccupational .svc-bar span{overflow-wrap:anywhere}
+@media(max-width:1200px){.m5-donut{grid-template-columns:1fr;gap:4px}.m5-donut>div:first-child{max-width:123px}}
+@media(max-width:780px){#opmOccupational .svc-split.m5-main{grid-template-columns:1fr}.m5-donut{grid-template-columns:minmax(90px,.65fr) minmax(0,1.2fr);gap:10px;min-height:135px}#opmOccupational .m5-trend-box{height:150px}#opmOccupational .m5-trend-box button{font-size:10px}#opmOccupational .m5-facets select{order:3;flex:1 0 100%}#opmOccupational .m5-main header h3{font-size:14px}#opmOccupational .svc-kpis .svc-kpi{padding-inline:13px}}
+@media print{body[data-occupational="1"]:has(#m5Print) #opmOccupational>:not(dialog),body[data-occupational="1"] #previewRibbon,body[data-occupational="1"] .m5-facets,#svcDismiss{display:none!important}#opmOccupational #svcPopup[open]{position:static;max-height:none;overflow:visible;box-shadow:none;border:0;width:100%}}
+#svcSide button .m5-count{margin-inline-start:auto;padding:1px 7px;font-size:11px;background:var(--wash,#e4f1ee);color:var(--strong,#0a786a);border-radius:7px}
+#opmOccupational .m5-more .svc-bar{grid-template-columns:minmax(42%,auto) 1fr 55px}
+.m5-segment{cursor:pointer}
+#opmOccupational #svcList{scroll-margin-top:170px}
+#opmOccupational .m5-more p{font-size:13px;font-weight:500}
+@media(max-width:440px){.m5-trend-box svg text{font-size:18px}#opmOccupational .m5-category{grid-template-columns:8px 1fr 18px 28px;gap:3px;font-size:11px}}
+#labNursingList label time{font:600 11px Cairo;white-space:nowrap;color:var(--muted,#577470);margin-inline-start:auto}
+#labNursingList label{display:grid;grid-template-columns:auto 1fr auto auto}
+.n5-group{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#n5Select[hidden]{display:none!important}
+@media(max-width:600px){#labNursingList label{grid-template-columns:auto 1fr auto}#labNursingList label time{grid-column:2;margin:0}#labNursingList .n5-badge{grid-column:3;grid-row:1}#labNursingList label span{font-size:13px}#labNursingQueue .o27-tools{display:flex;align-items:flex-end}}
+
+/* Keep the actions compact up to the two-page header's mobile breakpoint. */
+html body .brand-header #initiativeSwitcher #initiativeActions button#opmOccupationalNav:not([hidden]) {
+  inline-size: 46px !important;
+  min-inline-size: 46px !important;
+  block-size: 46px !important;
+  justify-self: center;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+#dailyLabPanel #lab27 > .opm-lab-work-year {padding-block: 5px;}
+#dailyLabPanel #lab27 .opm-lab-tools-entry svg {flex: none;}
+#lab27Form .lab-upload-head {
+  padding: 8px 14px;
+  margin-block-end: 12px;
+  background: var(--wash, #eaf4f2);
+  border-radius: 12px;
+}
+#lab27Form .lab-upload-head h2 {margin: 2px 0;}
+#lab27Form .lab-upload-head p {margin: 4px 0;}
+#lab27Form .lab-upload-fields, #lab27Form .lab-inbox-tools {align-items: end;}
+#lab27Form .lab-upload-actions, #lab27Form > nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#lab27Form > nav {margin-block-start: 12px;}
+
+#opmNursingHandoff {max-width: 760px;}
+#opmNursingHandoff .handoff-fields {gap: 10px 14px;}
+#opmNursingHandoff .handoff-date {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin-block-start: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 5px 10px;
+  background: var(--wash);
+}
+#opmNursingHandoff .handoff-date output {font-weight: 700;}
+#opmNursingHandoff #n5Drop:has(+ #handoffFile:focus-visible) {outline: 2px solid #08766c; outline-offset: 3px;}
+#opmNursingHandoff .handoff-file-note {display: flex; align-items: center; justify-content: space-between; gap: 10px;}
+#opmNursingHandoff .handoff-file-note small:empty,
+#opmNursingHandoff .n5-progress:not(:has(progress:not([hidden]))):not(:has(#n5Stage:not(:empty))),
+#opmNursingHandoff #handoffStatus:empty {display: none;}
+#opmNursingHandoff .handoff-submit {margin-top: 10px;}
+#opmNursingHandoff #handoffStatus {
+  display: block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+#opmNursingHandoff #handoffStatus.is-saved {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--wash);
+}
+@media (max-width: 570px) {
+  #opmNursingHandoff .handoff-submit button {width: 100%;}
+}
+
+/* Keep the original full-screen laboratory layout and add only the controls for 2027. */
+#lab27Work.lab-v14-tool{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;box-sizing:border-box}
+#lab27Work::backdrop{background:var(--bg,#f2f6f5)}
+#lab27Work #lab27Form{overflow:visible;min-height:100%}
+#lab27Work .opm-ls-ico svg{width:24px;height:24px}
+#lab27Work .opm-ls-drop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#lab27Work .lab-card-inbox{border-top:1px dashed #bfd7d5;padding-top:10px;margin-top:8px;min-width:0}
+#lab27Work .lab-card-inbox small,#lab27Work #labNursingNote{color:var(--muted,#587176);font-size:12px}
+#lab27Work #labNursingList label{min-width:0;padding:8px;grid-template-columns:auto minmax(0,1fr) auto}
+#lab27Work #labNursingList label time{grid-column:2;grid-row:2;margin:0}
+#lab27Work #labNursingList label .n5-badge{grid-column:3;grid-row:1;margin:0}
+#lab27Work .lab-queue-controls,#lab27Work .lab-manual-file{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#lab27Work .lab-manual-file{justify-content:space-between;margin:6px 0;overflow-wrap:anywhere}
+#lab27Work .lab-queue-controls button,#lab27Work .lab-manual-file button,#lab27Work #labVerify27{border:1px solid #bdd5d2;border-radius:8px;padding:7px 10px;background:var(--card,#fff);color:var(--ink,#0f172a)}
+#lab27Work .lab-queue-controls #labSend27{background:#127b6e;color:white;border:0}
+#lab27Work .lab-queue-controls #labSend27:disabled{opacity:.55}
+#lab27Work #labReview27{margin-top:12px}
+#lab27Work #labFeedback27:has(progress[hidden]):has(output:empty){display:none}
+@media(max-width:680px){
+ #lab27Work .opm-ls-drop-grid{grid-template-columns:minmax(0,1fr)}
+ #lab27Work .opm-ls-exp-grid{grid-template-columns:minmax(0,1fr)}
+ #lab27Work .opm-ls-run-row{flex-wrap:wrap;gap:8px}
+}
+
+/* A quiet initial view: keep every secondary action behind its relevant disclosure. */
+#lab27Work .lab-card-inbox summary,#lab27Work .lab-print-menu summary,#lab27Work .lab-review-details summary,#lab27Work .lab-receipt-details summary{
+ cursor:pointer;font-weight:750;padding:7px 8px;min-height:32px;color:var(--ink,#0f172a);border-radius:8px
+}
+#lab27Work .lab-card-inbox summary:hover,#lab27Work .lab-print-menu summary:hover,#lab27Work .lab-review-details summary:hover,#lab27Work .lab-receipt-details summary:hover{background:var(--wash,#e9f4f0)}
+#lab27Work .lab-inbox-count{margin-inline-start:8px;color:var(--muted,#587176);font-weight:600;font-size:12px}
+#lab27Work .lab-inbox-count.has-new{background:#d9efe8;color:#14584c;padding:2px 7px;border-radius:14px}
+#lab27Work .lab-print-menu summary{width:max-content;border:1px solid var(--line,#bdd5d2);background:var(--card,#fff);padding-inline:13px}
+#lab27Work .lab-print-menu[open] .lab-queue-controls{margin-top:8px}
+#lab27Work .lab-review-details{margin-top:10px;border-top:1px solid var(--line,#dbe8e3);padding-top:4px}
+#lab27Work .lab-receipt-details{margin-top:6px}
+#lab27Work .lab-receipt-details output{overflow-wrap:anywhere}
+
+/* Daily hand-off: one task per screen, with the history kept close but collapsed. */
+#opmNursingHandoff{width:min(100% - 24px,660px);box-sizing:border-box}
+#opmNursingHandoff .handoff-head p{margin:4px 0;color:var(--muted,#526765);font-size:.9rem}
+#opmNursingHandoff .handoff-head button{width:auto;white-space:nowrap}
+#opmNursingHandoff .handoff-date{display:flex;justify-content:space-between;align-items:center;border-radius:10px;padding:8px 12px;background:var(--wash,#f2f8f5)}
+#opmNursingHandoff .handoff-submit button{width:100%;min-height:44px}
+#opmNursingHandoff .n5-attach:focus-within #n5Drop{outline:2px solid #127b6e;outline-offset:3px}
+#opmNursingHandoff .n5-progress:has(progress[hidden]):not(:has(#n5Stage:not(:empty))){display:none}
+#opmNursingHandoff .handoff-history summary{font-weight:700;cursor:pointer;min-height:36px;padding-block:6px}
+#opmNursingHandoff .handoff-history summary span{font-weight:500;margin-inline-start:6px}
+#opmNursingHandoff .handoff-history[open] summary{margin-bottom:7px}
+#opmNursingHandoff .handoff-history #handoffRefresh{width:auto}
+#lab27Work .opm-ls-drop{min-width:0}
+#lab27Work .opm-ls-drop-top{gap:8px;flex-wrap:wrap}
+#lab27Work .opm-ls-drop-grid{align-items:start}
+#lab27Work #labNursingList label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 9px}
+#lab27Work #labNursingList label small{overflow-wrap:anywhere}
+#lab27Work .lab-card-inbox[open] div[id^="labDeliveries-"]{max-height:280px;overflow:auto;overscroll-behavior:contain;padding-inline:2px}
+#lab27Work #labNursingQueue{padding:9px 11px;margin-top:10px}
+#lab27Work #labNursingNote:empty,#lab27Work #n5Days:empty{display:none}
+#lab27Work #labNursingNote{margin:5px 0 0}
+#lab27Work #labResults27 .opm-ls-exp-box{min-width:0}
+#chYear27 #chronicYearSelect27{min-height:36px;min-width:100px}
+@media(max-width:570px){
+ #opmNursingHandoff .handoff-head{align-items:flex-start}
+ #opmNursingHandoff #n5Drop{font-size:.9rem}
+ #lab27Work .opm-ls-run-ctrl{width:100%;flex-wrap:wrap}
+ #lab27Work #labPreview27{min-height:42px}
+}
+#clinicalFollowup .fl-kind-action{width:100%;min-height:34px;margin-top:5px;border:1px solid var(--line,#c2d5d0);border-radius:8px;background:var(--wash,#eef7f3);color:var(--ink,#17443b);font-weight:700}
+#followInner .fl-badge[data-status=delivered]{background:#e9f0fc;color:#244985}
+#followInner .fl-badge[data-status=clear]{background:#e4f6ec;color:#07573c}
+#followInner .fl-badge[data-status=affected]{background:#fbece5;color:#874425}
+
+
+/* Keeps the existing site theme and places the daily upload in three short groups. */
+#opmNursingHandoff{max-width:min(100% - 24px,700px);box-sizing:border-box;padding:clamp(17px,3vw,28px);margin-block:24px 36px}
+#opmNursingHandoff .handoff-head{gap:12px;padding-bottom:10px;align-items:center}
+#opmNursingHandoff .handoff-head h1{margin:.22rem 0 0;line-height:1.3;font-size:clamp(1.38rem,3.5vw,1.85rem)}
+#opmNursingHandoff .handoff-date{margin:0 0 13px}
+#opmNursingHandoff .handoff-fields{gap:12px}
+#opmNursingHandoff .handoff-fields>label{padding:10px 12px;border:1px solid var(--line,#bad2ce);border-radius:12px;background:var(--wash,#f3f8f7)}
+#opmNursingHandoff .handoff-fields>label>small:empty{display:none}
+#opmNursingHandoff #n5Drop{min-height:86px;padding-block:13px;box-sizing:border-box}
+#opmNursingHandoff .handoff-submit{justify-content:flex-start}
+#opmNursingHandoff #handoffSend{min-width:170px;min-height:40px}
+#opmNursingHandoff .handoff-history{margin-top:19px;padding-top:12px}
+@media(max-width:570px){#opmNursingHandoff .handoff-fields{gap:8px}#opmNursingHandoff .handoff-date{font-size:12px}#opmNursingHandoff #handoffSend{width:100%}}
+
+
+#followInner .fl-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0 6px}
+#followInner .fl-bar h3{margin:0;font-size:1.1rem}#followInner .fl-bar p{margin:4px 0 0;color:var(--muted)}
+#followInner .fl-bar .o27-tools{margin:0}
+#followInner #flNotice{background:var(--wash,#eaf7ef);border:1px solid var(--line,#bddacf);padding:9px 12px;margin:10px 0;border-radius:9px;font-weight:700}
+#followInner #followForm{border:1px solid var(--line,#c7dbd7);border-radius:12px;padding:12px;align-items:end;gap:8px 12px}
+#followInner #followForm>b,#followInner #followForm>output{flex-basis:100%}#followInner #followForm>output:empty{display:none}
+#followInner .fl-count{margin:9px 0;display:block;color:var(--muted);font-size:.9rem}
+#followInner .fl-table{overflow:auto;max-width:100%;border:1px solid var(--line,#c7dbd7);border-radius:12px}
+#followInner .fl-table table{width:100%;min-width:680px;border-collapse:collapse;text-align:start}
+#followInner .fl-table :is(td,th){padding:9px 10px;text-align:start;white-space:nowrap;border-bottom:1px solid var(--line,#c7dbd7)}
+#followInner .fl-table thead{background:var(--wash,#edf5f4)}
+#followInner .fl-table tr:last-child :is(td,th){border-bottom:0}
+#followInner .fl-table small{display:block;font-weight:400;color:var(--muted);margin-top:1px}
+#followInner .fl-table tr.fl-just-saved{background:#0c997219;box-shadow:inset -3px 0 #06825e;}
+#followInner .fl-badge{display:inline-block;padding:3px 8px;border-radius:6px;border:1px solid currentColor;font-size:.85rem;font-weight:700}
+#followInner .fl-badge[data-status=team]{background:#e4f6ec;color:#07573c}
+#followInner .fl-badge[data-status=contact]{background:#e8f0ff;color:#28457b}
+#followInner .fl-badge[data-status=other]{background:#f1e9fb;color:#633783}
+#followInner .fl-empty{border:1px dashed var(--line);border-radius:9px;padding:13px}
+#followInner .fl-pager{display:flex;gap:8px;margin-top:9px}
+@media(max-width:650px){#followInner .fl-bar .o27-tools{width:100%}#followInner #flQuery{flex:1;min-width:0}#followInner .fl-table :is(td,th){padding:7px}}
+
+/* Keep a single semantic table for reading and export. Stack each exam on narrow screens. */
+@media (max-width:700px) {
+ #followInner .fl-table table {display:block;min-width:0!important;width:100%!important}
+ #followInner .fl-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #followInner .fl-table tbody {display:block}
+ #followInner .fl-table tbody tr {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 14px;border-bottom:1px solid var(--line,#c7dbd7)}
+ #followInner .fl-table tbody :is(th,td) {display:block;position:static!important;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:2px 0;border:none;background:transparent;text-align:start}
+ #followInner .fl-table tbody td:nth-child(2){text-align:end}
+ #followInner .fl-table tbody td:nth-child(n+3) {grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;align-items:center}
+ #followInner .fl-table tbody td::before {color:var(--muted);font-size:.8rem;font-weight:500}
+ #followInner .fl-table tbody td:nth-child(3)::before {content:"حالة التسجيل"}
+ #followInner .fl-table tbody td:nth-child(4)::before {content:"ظهور النتيجة"}
+ #followInner .fl-table tbody td:nth-child(5)::before {content:"التسجيل الفعلي"}
+ #followInner .fl-table tbody td:nth-child(6)::before {content:"سجّلها"}
+ #followInner .fl-table [data-exam]{width:100%;min-height:38px}
+ #followInner .fl-table .fl-badge{white-space:normal;line-height:1.5}
+ #followInner .fl-table tr.fl-just-saved {background:#0c997219}
+ #followInner .fl-bar {scroll-margin-top:160px}
+ #followInner {padding-bottom:65px}
+}
+
+#opmNursingHandoff #handoffNurse {
+  display:flex; align-items:center; min-height:42px; margin-top:5px; padding-inline:12px;
+  border-radius:10px; background:var(--wash,#f3f8f8); border:1px solid var(--line,#e1ebeb);
+  font-size:15px; font-weight:750; line-height:1.5; overflow-wrap:anywhere;
+}
+#opmNursingHandoff #handoffNurseNote{color:var(--muted,#486360);}
+#manageNurses27{margin:8px 0 12px; min-height:36px;}
+#personalNurse27 {
+  color:#153e44;background:#fff;max-height:88dvh;overflow:auto;padding:22px;
+  width:min(410px,calc(100vw - 46px));box-sizing:border-box;border:0;border-radius:18px;
+  font:500 14px/1.7 Cairo,sans-serif;box-shadow:0 25px 85px #052f3870;
+}
+#personalNurse27::backdrop{background:#0c2f3b99;}
+#personalNurse27 :is(h2,p,fieldset){margin:0 0 12px;padding:0;border:none;min-width:0;}
+#personalNurse27 [hidden]{display:none!important}
+#personalNurse27 :is(label,strong){display:block;margin-bottom:10px;}
+#personalNurse27 strong {background:#e7f7f5;color:#086054;padding:10px 12px;border-radius:10px;}
+#personalNurse27 :is(input,select){display:block;padding:8px;border-radius:8px;border:1px solid #b2c9d1;box-sizing:border-box;width:100%;font:inherit;}
+#personalNurse27 form>div{display:flex;gap:8px;}
+#personalNurse27 button{background:#e9f0f3;color:#214655;padding:9px 14px;font:inherit;font-weight:700;border:none;border-radius:9px;cursor:pointer;}
+#personalNurse27 button[type=submit]{background:#00695f;color:#fff;flex:1}
+#personalNurse27 button:disabled{opacity:.6;cursor:wait;}
+
+/* Keep the shortcuts available while counts for the current scope are calculated. */
+#overviewPanel[aria-busy=true] :is(.simple-main,.overview-analysis){position:relative;min-height:8rem}
+#overviewPanel[aria-busy=true] :is(.simple-main,.overview-analysis)>*{visibility:hidden!important}
+#overviewPanel[aria-busy=true] :is(.simple-main,.overview-analysis)::after{
+  content:"جارٍ حساب الاستبيانات…";position:absolute;inset:0;display:grid;place-items:center;
+  font-weight:700;color:inherit;font-size:1rem
+}
+#overviewPanel[aria-busy=true] .overview-analysis::after{content:"جارٍ حساب التحاليل…"}
+
+/* Read-only order history, outside the period-specific work counts. */
+#orderPath27 details{margin:9px 0;border-radius:14px;border:1px solid var(--border,#94a3b843);background:var(--surface,#ffffff08);min-width:0}
+#orderPath27 summary{padding:12px 16px;font-size:14px;font-weight:800;cursor:pointer}
+#orderPath27 small{font-size:12px;font-weight:550;opacity:.84}
+#orderPath27 summary small{margin-inline-start:12px}
+#orderPath27 .flowPanel{padding:0 16px 14px;font-size:13px}
+#orderPath27 .flowTools,#orderPath27 footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#orderPath27 footer{justify-content:center}
+#orderPath27 .flowTools>*{max-width:100%;flex:1 1 165px;min-width:0}
+#orderPath27 :is(button,select,input){border:1px solid #91a6b36b;border-radius:9px;padding:7px 10px;font:inherit;color:inherit;background:var(--surface,#edf5f7)}
+#orderPath27 button:disabled{opacity:.4}
+#flowRows27{margin:14px 0}
+#orderPath27 .flowRow{display:grid;grid-template-columns:1.6fr repeat(4,1fr) 1.35fr;align-items:center;gap:10px;padding:12px 0;border-block-end:1px solid #89a3ad33;overflow-wrap:anywhere}
+#orderPath27 .flowRow small{display:block;font-variant-numeric:tabular-nums}
+#orderPath27 [data-flow]{padding:6px;border-radius:9px;text-align:center;background:#11856b1a}
+#orderPath27 [data-flow=review]{background:#e998182a}
+@media(max-width:820px){#orderPath27 .flowRow{grid-template-columns:1fr 1fr}#orderPath27 summary small{display:block}}

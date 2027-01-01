@@ -4,7 +4,7 @@
   const worker = typeof document === "undefined",
     url = worker ? self.location.href : document.currentScript?.src || document.baseURI;
   const reader = "./sheetjs-reader.js?v=3d028df93ea5";
-  if (worker) importScripts("./opm-target-engine.js?v=9810862eac9f", reader);
+  if (worker) importScripts("./opm-target-engine.js?v=d9820af6e7b5", reader);
   const E = global.OPMTargetEngine;
   async function decode(files, X) {
     const job = E.make();
@@ -141,11 +141,9 @@
     psa: "PSA",
     periodic: "الكشف الدوري",
     repeat: "التردد",
-    combined: "الدوري والتردد",
   };
   const Q = "قويسنا",
     B = "بنها_قليوب";
-  const storageKey = "opm:daily-targets:2026:am1";
   const norm = (x) =>
     String(global.__opmNormalizeId?.(x) ?? x ?? "")
       .replace(/^0+(?=\d)/, "")
@@ -235,18 +233,32 @@
     if (
       freshBase &&
       model?.groups &&
+      global.OPM27Rules?.loaded === true &&
       input.snapshot?.info?.fresh &&
       global.__OPM_TARGET_V38__?.ready?.() &&
       !global.__opmReopenUnloggedLab
     ) {
-      const stamp = stamped;
-      for (const k of ["lab", "fit", "psa"]) begin(k, stamp);
+      // Daily balances measure people. An unresolved referral can stay visible
+      // for follow-up without becoming a confirmed opening count (or a zero).
+      const scope = { fit: new Map(), psa: new Map(), lab: new Map() };
+      const unknown = new Set();
       for (const r of model.groups()) {
-        if (model.state?.grades?.has(String(r.org || "غير محدد").trim())) continue;
-        if (!r.fit && !r.psa) continue;
-        pending(r, "lab");
-        if (r.fit) pending(r, "fit");
-        if (r.psa) pending(r, "psa");
+        if (global.OPM27Rules.blocked?.(r, model.state?.grades, String(r.org || "غير محدد").trim())) continue;
+        const id = norm(r.sap) || (r.nid ? "nid:" + norm(r.nid) : "");
+        for (const k of ["fit","psa"]) {
+          if (r[k+"NeedsReview"] || (r[k] && (!id || ["order_review","identity_review"].includes(r[k+"DecisionCode"])))) {
+            unknown.add(k);
+            unknown.add("lab");
+          } else if (r[k]) {
+            scope[k].set(id, r);
+            scope.lab.set(id, r);
+          }
+        }
+      }
+      for (const k of ["lab", "fit", "psa"]) {
+        if (unknown.has(k)) continue;
+        begin(k, stamped);
+        for (const r of scope[k].values()) pending(r, k);
       }
     }
     for (const r of values.values()) records.set(E.ident(r), r);
@@ -286,15 +298,15 @@
       };
     }
     const data = {};
-    for (const k of ["survey", "fit", "psa", "periodic", "repeat", "combined"]) {
+    for (const k of ["survey", "fit", "psa", "periodic", "repeat"]) {
       const lab = k === "fit" || k === "psa";
-      const actual = lab ? (c.labReady ? rows.reduce((sum, r) => sum + r.moh[k], 0) : null) : q[k].actual;
-      const logged = q[k].logged;
+      const actual = lab ? (c.labReady ? rows.reduce((sum, r) => sum + r.moh[k], 0) : null) : q[k].a.partial ? null : q[k].actual;
+      const logged = q[k].l.partial ? null : q[k].logged;
       data[k] = {
         ...t[k],
         logged,
         actual,
-        diff: actual == null || logged == null || q[k].l.partial ? null : actual - logged,
+        diff: actual == null || logged == null || q[k].partial ? null : actual - logged,
         ours: lab ? (c.ready.ours ? rows.reduce((a, b) => a + b.actual[k], 0) : null) : q[k].actual,
         estimated: lab ? rows.reduce((s, r) => s + r.moh.inferred[k], 0) : 0,
       };
@@ -304,6 +316,7 @@
   }
   function create({ session, today, changed, esc, n, fmt }) {
     let index,
+      reconstructing=false,
       basis,
       attendance = new Map(),
       cloud = new Map(),
@@ -326,13 +339,16 @@
       if (index) {
         const matched = new Map();
         for (const [k, v] of index.map) {
+          if(v[0]!==today() || current.get(k)?.[8]==="first")continue;
           const d = v[0],
             service = v[2],
             roll = [d, "BNQL", service].join("|");
-          if (current.get(roll)?.[8] === "first") current.delete(roll);
+          if(current.get(roll)?.[8]==="first")continue;
           const source = attendance.get(d) || cloud.get(d);
           if (source && !matched.has(d)) matched.set(d, global.OPMRewind.match(index, d, source));
-          let h = service !== "survey" && matched.get(d) ? matched.get(d).get(k) || 0 : null;
+          const uncertain = index.unknownAttendance?.get(service);
+          const h = service !== "survey" && (!uncertain || d<uncertain) && matched.has(d)
+            ? matched.get(d).get(k) || 0 : null;
           current.set(k, [
             ...v.slice(0, 5),
             h,
@@ -346,13 +362,9 @@
         }
       }
       // Never complete a partial pair of towns from a different source.
-      for (const layer of [server, loaded]) {
-        const layerRows = [...layer.values()].filter(
-          (v) =>
-            !index ||
-            v[8] !== "first" ||
-            !index.map.has([v[0], v[1] === "BNQL" ? "BNHA" : v[1], v[2]].join("|")),
-        );
+      for (const layer of [loaded, server]) {
+        // Measured server readings always take priority over reconstructed estimates.
+        const layerRows = [...layer.values()];
         for (const v of layerRows) {
           if (["BNHA", "QLUP", "BNQL"].includes(v[1])) {
             for (const town of ["BNHA", "QLUP", "BNQL"]) current.delete([v[0], town, v[2]].join("|"));
@@ -365,7 +377,9 @@
     };
     function reset() {
       stop?.();
+      pause();
       index = basis = null;
+      reconstructing=false;
       attendance = new Map();
       cloud = new Map();
       syncSeq++;
@@ -377,6 +391,7 @@
       state = "";
       busy = pending = false;
       syncTime = sendAt = 0;
+      archiveFailed=false;readDay="";
       version++;
       lastVisit = "";
       localError = false;
@@ -385,24 +400,40 @@
       if (!session() || who === session()) return;
       reset();
       who = session();
-      try {
-        first = E.rowsToMap(JSON.parse(localStorage.getItem(storageKey) || "[]"));
-      } catch {
-        localError = true;
-      }
+      // Older unscoped local readings remain untouched. They are not server observations.
       mark();
     }
+    // The registration feed may complete after the annual comparison.
+    document.addEventListener?.("opm27OrdersUpdated", () => {
+      if (session() && document.body.dataset.activeTab==="regionalDaily") changed();
+    });
+    let rebuildTimer=0;
+    let archiveRequest,archiveFailed=false,readDay="";
+    function pause(){
+      if(archiveRequest){archiveRequest.abort();archiveRequest=null;pending=false;syncTime=0;}
+      clearTimeout(rebuildTimer);
+      if(!reconstructing)return;
+      basis=null;reconstructing=false;
+    }
     function rebuild(facts) {
-      if (!session()) return;
+      if (!session()||pending)return;
+      const ds=today();
+      if(ds<"2027-01-01"||ds>"2027-12-31"||E.services.every(k=>["قويسنا","بنها_قليوب"].every(
+        r=>E.combine(current,ds,r,"",k).mode==="first")))return;
       const input = facts.input,
         att = global.__ATTENDANCE_STATE__,
         sig = [
           today(),
           input.master,
           input.master?.length,
-          input.sources?.periodic,
+          input.sources?.periodic?.bySap,
+          input.sources?.periodic?.ready,
           input.snapshot?.key,
           input.snapshot?.labs?.length,
+          global.OPM27Rules?.revision,
+          global.__ALL_DATA_RAW,
+          global.__dashboardRegion,
+          JSON.stringify([...(global.__V50_TEST__?.state?.grades || [])].sort()),
           global.__dataRevision,
           input.reference,
           input.referenceReady,
@@ -412,10 +443,35 @@
         ];
       if (basis && sig.every((v, i) => basis[i] === v)) return;
       basis = sig;
-      index = global.OPMRewind.build(facts, today());
-      const latest = global.OPMRewind.morning(att, today());
-      if (latest) cloud.set(today(), latest);
+      const sid=session(), d=sig[0], revision=global.OPM27Rules?.revision;
+      const active=()=>basis===sig && sid===session() && today()===d &&
+        global.OPM27Rules?.revision===revision &&
+        document.body.dataset.activeTab==="regionalDaily" &&
+        document.body.dataset.activeInitiative!=="chronic" && document.body.dataset.checkupsOpen!=="1";
+      // Never display an estimate from a superseded source, even while recalculating.
+      index=null;
+      reconstructing=true;
       mark();
+      const finish=async()=>{
+        try {
+          const result=await global.OPMRewind.buildAsync(facts,d,active);
+          if(!result || !active()){
+            if(basis===sig){basis=null;reconstructing=false;}
+            return;
+          }
+          index=result;
+          const latest=global.OPMRewind.morning(att,d);
+          if(latest)cloud.set(d,latest);
+        } catch {
+          if(basis!==sig)return;
+          state="تعذّر احتساب التقديرات. يُعرض المتاح من الأرصدة المسجلة فقط.";
+        }
+        reconstructing=false;
+        mark();
+      };
+      // Let incoming sources coalesce before beginning the expensive pass.
+      clearTimeout(rebuildTimer);
+      rebuildTimer=setTimeout(finish,48);
     }
     async function pull(d) {
       const sid = session();
@@ -444,77 +500,36 @@
         }
       }
     }
-    function checkpoint(facts, force = false) {
-      if (!session() || !facts) return;
-      start();
-      const d = today();
-      if (!d.startsWith("2026-") || navigator.onLine === false) return;
-      const a = global.__ATTENDANCE_STATE__,
-        input = facts.input;
-      const key = [
-        d,
-        input.master?.length,
-        global.__dataRevision,
-        !!input.referenceReady,
-        input.sources?.periodic?.ready,
-        input.sources?.periodic?.rows,
-        !!input.sources?.loading,
-        !!input.sources?.cached,
-        !!input.sources?.error,
-        input.snapshot?.key,
-        input.snapshot?.info?.fresh,
-        a?.day,
-        a?.count,
-        a?.stampRows,
-        !!a?.loaded,
-        !!a?.cached,
-        !!a?.stampAvailable,
-        time() >= "10:00:00",
-      ].join("|");
-      if (!force && key === lastVisit) return;
-      lastVisit = key;
-      try {
-        const rows = capture(facts, d, time());
-        if (updateFirst(first, rows)) {
-          syncTime = 0;
-          try {
-            localStorage.setItem(storageKey, JSON.stringify([...first.values()]));
-            localError = false;
-          } catch {
-            localError = true;
-          }
-          mark();
-        }
-      } catch {
-        localError = true;
-      }
-    }
+    function checkpoint() { if (session()) start(); }
     async function sync(force = false) {
-      if (!session() || pending || (!force && Date.now() - syncTime < 300000)) return;
+      if (!session() || pending || (!force && readDay===today() && Date.now() - syncTime < (archiveFailed?60000:300000))) return;
       start();
-      const sid = who;
+      const sid = who, req=archiveRequest=new AbortController();
       pending = true;
-      syncTime = Date.now();
+      syncTime = Date.now();readDay=today();
       try {
         const caps = await global.__opmTransport52?.init?.();
-        if (!caps?.includes("regionalTargetsAM1") || sid !== session()) return;
-        const rows = [...first.values()].filter((r) => r[0] === today());
+        if (!caps?.includes("regionalTargetsAM1") || sid !== session() || req!==archiveRequest)return;
+        // Client counts never enter the shared archive.
         const reply = await global.__opmGatewayAuthCall(
-          { op: "regionalTargetsV1", entries: JSON.stringify(rows) },
-          45000,
+          { op: "regionalTargetsV1" },
+          45000,req.signal,
         );
-        if (sid !== session() || sid !== who) return;
+        if (req!==archiveRequest || sid !== session() || sid !== who)return;
         if (reply?.schema !== "opm-targets-v1" || !Array.isArray(reply.rows)) throw Error();
         server = E.rowsToMap(reply.rows);
+        archiveFailed=false;
+        state="";
         sendAt = Date.now();
         mark();
       } catch {
-        if (sid === session()) {
+        if(req===archiveRequest && sid===session()) {
+          archiveFailed=true;
           state = "لم يُحدَّث الأرشيف المشترك. راجع مصدر الرصيد.";
           mark();
         }
       } finally {
-        if (who === sid) pending = false;
+        if (who === sid&&req===archiveRequest){pending=false;archiveRequest=null;changed();}
       }
     }
     async function load(files) {
@@ -565,8 +580,11 @@
             ? "الأرشيف المشترك"
             : "هذا الجهاز";
     const api = {
-      rebuild,
+      rebuild, pause,
+      get rebuilding(){return reconstructing;},
       pull,
+      get readAt(){return sendAt;},
+      get delayed(){return archiveFailed||!!(pending&&sendAt);},
       get omitted() {
         return index?.omitted || 0;
       },
@@ -584,6 +602,7 @@
       clear,
       origin,
       get status() {
+        if(reconstructing)return "جارٍ احتساب التقديرات من التواريخ…";
         return (
           state || (localError ? "تعذر حفظ القراءة المحلية" : sendAt ? "أرشيف مشترك" : "أرشيف هذا الجهاز")
         );
@@ -592,7 +611,7 @@
         return loaded.size || attendance.size || busy;
       },
       get busy() {
-        return busy;
+        return busy||pending;
       },
     };
     return api;

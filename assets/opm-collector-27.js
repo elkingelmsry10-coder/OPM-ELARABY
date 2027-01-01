@@ -1,0 +1,1340 @@
+"use strict";
+
+(() => {
+const inWorker = typeof document === "undefined";
+const scriptURL = inWorker ? self.location?.href : document.currentScript.src;
+// A private window keeps SheetJS separate from the portal's own XLSX exporter.
+let libraryHost = self, libraryFrame;
+function localLibraryHost(){
+  if(!libraryFrame) {
+    libraryFrame=document.createElement("iframe");
+    libraryFrame.hidden=true;
+    libraryFrame.setAttribute("aria-hidden","true");
+    libraryFrame.title="معالجة جداول المعمل";
+    document.body.appendChild(libraryFrame);
+    libraryHost=libraryFrame.contentWindow;
+  }
+  return libraryHost;
+}
+const libs = {
+  reader: ["./sheetjs-reader.js?v=3d028df93ea5", () => libraryHost.XLSX?.read],
+  writer: ["./exceljs-browser.js?v=7e49da68588e", () => self.ExcelJS?.Workbook]
+};
+const loading = new Map();
+const yieldToPage = () => self.scheduler?.yield?.() || new Promise(resolve=>setTimeout(resolve,0));
+
+async function requireLibrary(kind) {
+  if(!inWorker && kind==="reader" && !(location.protocol==="file:" && self.XLSX?.read)) localLibraryHost();
+  const [file, ready] = libs[kind];
+  if (ready()) return;
+  if (inWorker) {
+    try { importScripts(file); } catch { throw Error(kind); }
+  } else {
+    if (!loading.has(kind)) {
+      const job = new Promise((resolve, reject) => {
+        const target=kind==="reader"?libraryHost.document:document;
+        const node = target.createElement("script");
+        const timer = setTimeout(() => finish(false), 120000);
+        function finish(ok) {
+          clearTimeout(timer);
+          node.onload = node.onerror = null;
+          if (ok) resolve();
+          else { node.remove(); reject(Error(kind)); }
+        }
+        node.src = new URL(file, scriptURL).href;
+        node.onload = () => finish(Boolean(ready()));
+        node.onerror = () => finish(false);
+        target.head.append(node);
+      });
+      loading.set(kind, job.finally(() => loading.delete(kind)));
+    }
+    await loading.get(kind);
+  }
+  if (!ready()) throw Error(kind);
+}
+
+
+function decodeLabCsv(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", {fatal: true}).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1256").decode(bytes);
+  }
+}
+
+async function readLabWorkbook(buffer,name,checkOpen) {
+  try {
+    const bytes = new Uint8Array(buffer);
+    const binaryExcel = (bytes[0] === 0x50 && bytes[1] === 0x4B) ||
+      (bytes[0] === 0xD0 && bytes[1] === 0xCF);
+    const isCsv = /\.csv$/i.test(name || "") && !binaryExcel;
+    if (!isCsv && !binaryExcel) return {error:"format"};
+    const book = libraryHost.XLSX.read(isCsv ? decodeLabCsv(buffer) : (inWorker?buffer:new libraryHost.Uint8Array(buffer)), {
+      type: isCsv ? "string" : "array",
+      dense: true,
+      raw: true,
+      // Only imported cell values are used. Never parse formula text into the model.
+      cellFormula: false,
+      cellHTML: false,
+      cellText: false
+    });
+    const sheets = [];
+    let scanned=0;
+    for (const name of book.SheetNames) {
+      const sheet = book.Sheets[name];
+      if (!sheet) continue;
+      const matrix = [];
+      if (Array.isArray(sheet)) {
+        // Walk populated cells instead of expanding the workbook's formatted range.
+        for (const index of Object.keys(sheet)) {
+          if(!inWorker && ++scanned%512===0){await yieldToPage();checkOpen();}
+          const cells = sheet[index];
+          if (!Array.isArray(cells)) continue;
+          const row = [];
+          for (const column of Object.keys(cells)) {
+            const cell = cells[column];
+            if (cell?.t !== "e" && cell?.v != null && cell.v !== "") row[column] = cell.v;
+          }
+          if (row.length) matrix.push(row);
+        }
+      } else {
+        // Preserve formats for which SheetJS does not provide a dense sheet.
+        for (const row of libraryHost.XLSX.utils.sheet_to_json(sheet, {header: 1, blankrows: false, raw: true})) {
+          matrix.push(row);
+        }
+      }
+      if (matrix.length) sheets.push({name, matrix});
+    }
+    return {sheets};
+  } catch {
+    return {error: "format"};
+  }
+}
+
+
+const workbookLogo = "iVBORw0KGgoAAAANSUhEUgAAALMAAABOCAMAAABcxtcGAAAAP1BMVEUAAAD///////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwlEnmAAAAEHRSTlMA/AbNto1OLHEAAAAAAAAAEuRwagAABmlJREFUeNrtm4mO3CAMQIk5//+Ly+mDI4HMdqtKY1WjKZPAi2NsMF6lzgXg1YWwP8DtxfEna3qxsdnit9k9PnR3xbbQ9xI8Hzryg7OrgbiEeKXyukgjAABTWtJY+upFx+s0fht158Zb0rMPjZcFvD89lF4PJCXEUUz97koXoKjhlDkiT+AWzDhi/ESIbiAzu83GO9o1ANlUfP2/Uad6hsUgK+bL5x7iuDN9LpmjplUgpSv2PvIjnDEv0JbMZQyAKdqaOd7GKaM98ic4YqZXtM2cJhGg0raZo1F56gFfU7GUxqxJzA0zDlGvHZi1/CH9xC1D/MqYdXefZa/U0zMXU6t0pmObMgPODOPrD7Zn9u1abo+OHEkR3TFrHMONyjU4bPN8lRmYrJndhU9YLh2ZsZMwaMy2u2BgpqGJGR/VW2EZM+YbPQcEk1OS6xmDADknw+Zj9xq5noFcosvTwMw955ltIOIZsybXesMMaBnl8bAL7poZM00Cky7+mBnQxVhihlvm2Km9hEvr/A1Ax3yJif7EjLJgTvalafjB/ibMaY3BnCDwh2PP8Z4Zm6bMwNzGBcw2UMzADBA6r97FA81WiW+YHYqZMKcVnGajY29026jnLsLi0sjKVcB75ps4mLrmC7/siPT1EAe16rxEdWvkpMWy+OeZTbdG2mSWXgIV3bnXqd/QP8ns5aLsjrlGrOCkRTcz96Oez/zzLTNG2rbm32RO/9G+zU/T63nCzMOg+tCeQ/9+N5lLILEvmPl6A7rmLWZaxkkN3DHTquFAzwvbmK/4w4Ovc8LNbvk6HMN2HnrNzNfPFG15qzawH1PMxWb7Rky52qZbd+74lnljO0xgD7EbQOw4J5amn/YpGpeAP8b8sEYiw3dqshof10iLve+vMgPf6r9gDnTpbzErsVE+Z7Ysl/Mxs9lePyPMuZ61Iz7o9xJlCute8m5Ij5LAMLw3LeBPQfxEGbeAvbF9CjXYfnDrgKf5Wr/+IEf5scCv3PLPWDGAf+UrX/nKV77yla/85/Ifrmngn64dXyKDDW2Zj1moUfdAbXD3Zj59aQjQt9GgZa+qH0baB4EPX1q5f+wFxGegvBymr0CqEoSe4UbPUI6uPkD2IbG4gDvKlNQKKbeVPzkzYO7ItbQo0OYPAqbg6n484IN0Q2qxgT1GzsngzBTELttnOF+zhykjlPetK2bAw6BysuNYrcBgQvGabod9xpxHyuO1c4JCYwEzEPkIL4SSgp0zi7NuwRy1aoO0IXcZsPx86hPmatY5C2c9lQs4nSstdB5nzswSGIK59GbUjzK7TCZtw3DbqM/gfE3vz5hF8YSRzKZLtbRX8t7fxd6tw8/WabBpDubPlt8KlWLBnNNAgVLiHbPMv/jrA3MmFzX6OowbXM9uxaxZ4hk4c873WlEZltyGvw86DxHlsTF7Ols+l35Do5rJ5NocTG4UxCmCQXcDr4jBNyH/DJ7OF4rfqP8WzE3P+YoAg6/j4Tw58twW+/bn8TBVJRhxyqnGEjmuDFgym2rt6UQgKBFT5pGsxp/T0AJdnRbUPLiRGd+sH+e987BmLuljE1o1F/N1Lt2p2gutgXZWRrDHbK4Js7kG5jKGXetZHghbNfMb0E5eOPIh9FBaBrN6sy3mDiM6shvm7lp5xP1oGZNTezohqQVle8ziyMA4uNVzQ56VEuyEwBSk25kZUKlOcVsnerbsyEHdMCOy9tUM9f66tFpBDgRAzNSo9pmZ7lwJRytm3aK8xqbrhNlKjTLmGoQP5mA7Nm5efKlnhtxOjfwpcy7KGfXMFPPMTBalVBcHBz2LIhU4Zg6X6I5Xxnp8kp4ZpswBfQKfKzkiSmZZpHKuZ4/lcNAOgLFnP9dze51T5sDqKWiNNGPGSrdDZlyn22aOpdyHFTvQiXthxkUelclIPXf60GhLANy1lgN+PMQ/YW5lAaHVFpkcWTVOEiq5qJsWVQv6NIBkdpdUdP3VeNQzqwXyxHDKTDHPkasyGmsr6hdjdGvDuuWgOmboywWo4JkKRLriaGzyZ9G7Ff/BoiznWlfCT/Yps/LxDTnbslRriyHJnyB71TN3f3zgbmqaPmbO5panygG0U0MM6+53qz8W+QHmPHTNtcDmGMZzE4bpX6a4Er/1X2FOCsLtCbjwKA53S2CTsNxX+lOnKu2xHLbcyXHuDtThdnKZOYRp0vq9/AE+LTXDERogQAAAAABJRU5ErkJggg==",
+  originalColumns = ["م", "رقم الساب", "الاسم", "الرقم القومي", "رقم التليفون", "age", "gender", "موقف تحليل ال fit", "موقف استلام انبوبة الfit", "موقف تحليل ال PSA", "اسم المعمل", "تاريخ حضور المعمل", "مسؤول العيادة", "موقف التشغيل"],
+  printColumns = ["م", "رقم الساب", "الاسم", "الرقم القومي", "رقم التليفون", "age", "gender", "موقف استلام انبوبة الfit", "موقف تحليل ال PSA", "اسم المعمل", "تاريخ حضور المعمل"],
+  aliasesByColumn = {
+    "م": ["م", "الترتيب", "مسلسل", "ترتيب", "no", "sn", "sr", "serial", "#"],
+    "رقم الساب": ["رقم الساب", "الساب", "ساب", "كود الساب", "كود الموظف", "رقم الموظف", "الكود", "كود", "الرقم الوظيفي", "الرقم الوظيفى", "رقم العامل", "كود العامل", "الرقم التعريفي", "sap", "sap id", "sap no", "sap code", "sap number", "emp id", "emp no", "emp code", "employee id", "employee no", "employee number", "hr code", "staff id", "personnel no", "code"],
+    "الاسم": ["الاسم", "اسم الموظف", "اسم المريض", "الموظف", "المريض", "name", "full name", "employee name", "patient name"],
+    "الرقم القومي": ["الرقم القومي", "الرقم القومى", "رقم القومي", "رقم القومى", "رقم قومي", "القومي", "قومي", "رقم البطاقة", "رقم البطاقه", "البطاقة", "البطاقه", "رقم الهوية", "national id", "national_id", "nat id", "nid", "id no", "id number", "ssn", "identity"],
+    "رقم التليفون": ["رقم التليفون", "التليفون", "تليفون", "رقم التلفون", "التلفون", "تلفون", "رقم الموبايل", "الموبايل", "موبايل", "رقم الموبيل", "الموبيل", "موبيل", "رقم الهاتف", "الهاتف", "هاتف", "المحمول", "محمول", "التواصل", "تواصل", "جوال", "phone", "phone no", "phone number", "mobile", "mobile no", "mob", "tel", "telephone", "cell", "contact", "whatsapp"],
+    age: ["age", "السن", "العمر", "سن", "عمر"],
+    gender: ["gender", "النوع", "الجنس", "نوع", "جنس", "sex"],
+    "موقف تحليل ال fit": ["موقف تحليل ال fit", "موقف تحليل الfit", "موقف تحليل fit", "موقف ال fit", "موقف الfit", "تحليل ال fit", "تحليل fit", "fit status"],
+    "موقف استلام انبوبة الfit": ["موقف استلام انبوبة الfit", "موقف استلام انبوبة ال fit", "موقف استلام انبوبه الfit", "استلام انبوبة الfit", "استلام انبوبة", "انبوبة الfit", "انبوبة fit", "fit tube"],
+    "موقف تحليل ال PSA": ["موقف تحليل ال psa", "موقف تحليل الpsa", "موقف تحليل psa", "تحليل ال psa", "تحليل psa", "موقف ال psa", "psa", "psa status"],
+    "مسؤول العيادة": ["مسؤول العيادة", "مسئول العيادة", "مسؤول العياده", "مسئول العياده", "العيادة", "العياده", "الطبيب", "دكتور العيادة", "clinic", "doctor", "responsible"],
+    "اسم المعمل": ["اسم المعمل", "المعمل", "lab", "lab name"],
+    "تاريخ حضور المعمل": ["تاريخ حضور المعمل", "تاريخ الحضور", "التاريخ", "date", "visit date"]
+  };
+const normalizeDigits = e => String(e ?? "").replace(/[٠-٩۰-۹]/g, e => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(e) > -1 ? "٠١٢٣٤٥٦٧٨٩".indexOf(e) : "۰۱۲۳۴۵۶۷۸۹".indexOf(e)]),
+  normalizeText = (e, t = !0) => {
+    // A workbook contains many already-normalized codes. Keep all other input
+    // (Arabic digits, internal spaces, punctuation and bidi markers) on the full path.
+    if(e==null || e==="")return "";
+    if(typeof e==="string" && /^[a-zA-Z0-9-]+$/.test(e))return e.toLowerCase();
+    let n = normalizeDigits(e).replace(/[\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").replace(/[\r\n\t]+/g, " ").replace(/[:؛،_]+/g, " ").trim().toLowerCase().replace(/\s+/g, " ");
+    return t ? n.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/[ىئ]/g, "ي").replace(/ؤ/g, "و") : n;
+  },
+  localDate = () => {
+    const e = new Date();
+    return `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}-${String(e.getDate()).padStart(2, "0")}`;
+  },
+  formatVisitDate = e => {
+    const t = (e || localDate()).split("-");
+    return 3 === t.length ? `${t[1]}/${t[2]}/${t[0]}` : e;
+  },
+  excelColumn = e => {
+    let t = "";
+    for (; e > 0;) {
+      const n = (e - 1) % 26;
+      t = String.fromCharCode(65 + n) + t, e = Math.floor((e - 1) / 26);
+    }
+    return t;
+  };
+function identifierText(e) {
+  if (null == e || "" === e) return "";
+  if ("number" == typeof e && !isNaN(e)) return Number.isSafeInteger(Math.round(e)) ? String(Math.round(e)) : String(e);
+  if(typeof e==="string" && /^\d+$/.test(e))return e;
+  const t = normalizeDigits(e).replace(/[\u00A0\u200B-\u200F\u202A-\u202E\uFEFF]/g, "").trim();
+  if (/^[0-9]+(\.[0-9]+)?e\+[0-9]+$/i.test(t)) {
+    const e = Number(t);
+    if (Number.isSafeInteger(Math.round(e))) return String(Math.round(e));
+  }
+  return t.replace(/\.0$/, "");
+}
+const looksLikeNationalId = e => {
+    if(e==null || e==="")return false;
+    const t = identifierText(e).replace(/\D/g, "");
+    return 14 === t.length && ("2" === t[0] || "3" === t[0]);
+  },
+  looksLikePhone = e => /^(01[0125]\d{8}|1[0125]\d{8}|201[0125]\d{8}|00201[0125]\d{8})$/.test(identifierText(e).replace(/\D/g, "")),
+  looksLikeSap = e => {
+    const t = identifierText(e).replace(/\D/g, "");
+    return t.length >= 5 && t.length <= 9 && !looksLikePhone(e);
+  };
+function cleanCellValue(e, t) {
+  if (null == e || "" === e) return "";
+  if ("age" === t) {
+    if ("number" == typeof e && !isNaN(e)) {
+      const t = Math.floor(e);
+      return t >= 14 && t <= 100 ? String(t) : "";
+    }
+    const t = normalizeDigits(e).replace(/,/g, ".").match(/\d+(\.\d+)?/);
+    if (!t) return "";
+    const n = Math.floor(parseFloat(t[0]));
+    return n >= 14 && n <= 100 ? String(n) : "";
+  }
+  if ("الرقم القومي" === t) {
+    const t = identifierText(e).replace(/\D/g, "");
+    return 14 !== t.length || "2" !== t[0] && "3" !== t[0] ? identifierText(e).replace(/\s+/g, "") : t;
+  }
+  if ("رقم التليفون" === t) {
+    let t = identifierText(e).replace(/\D/g, "");
+    return t.startsWith("00201") && 14 === t.length ? t = t.slice(3) : t.startsWith("201") && 12 === t.length && (t = t.slice(1)), /^1[0125]\d{8}$/.test(t) && (t = "0" + t), t;
+  }
+  if ("رقم الساب" === t) return identifierText(e).replace(/[\s\u00A0\u200B-\u200F\u202A-\u202E\uFEFF]+/g, "");
+  if(t!=="gender" && typeof e==="string" && !/\s/.test(e))return e;
+  let n = String(e).replace(/\u00A0/g, " ").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+  if ("gender" === t) {
+    const e = normalizeText(n);
+    if (["male", "m", "ذكر", "رجل"].includes(e)) return "Male";
+    if (["female", "f", "انثي", "سيده"].includes(e)) return "Female";
+  }
+  return n;
+}
+function ageAndGender(e, dateIso) {
+  const t = normalizeDigits(e).replace(/\D/g, "");
+  if (14 !== t.length) return null;
+  const n = +t[0],
+    s = +t.slice(1, 3),
+    o = +t.slice(3, 5),
+    a = +t.slice(5, 7);
+  if (2 !== n && 3 !== n || o < 1 || o > 12 || a < 1 || a > 31) return null;
+  const [year, month, day] = (dateIso || localDate()).split("-").map(Number);
+  const birthYear = (n === 2 ? 1900 : 2000) + s;
+  const birthday = new Date(Date.UTC(birthYear, o - 1, a));
+  if (birthday.getUTCMonth() !== o - 1 || birthday.getUTCDate() !== a) return null;
+  const age = year - birthYear - Number(month < o || month === o && day < a);
+  return age < 14 || age > 100 ? null : {
+    age: String(age),
+    gender: +t[12] % 2 == 1 ? "Male" : "Female"
+  };
+}
+const columnAliases = new Map();
+for (const [column, aliases] of Object.entries(aliasesByColumn)) {
+  for (const alias of [column, ...aliases]) {
+    const key = normalizeText(alias);
+    if (!columnAliases.has(key)) columnAliases.set(key, column);
+  }
+}
+const columnLabel = value => String(value ?? "").replace(/\s+/g, " ").trim();
+function matchColumn(e, colMap, lab) {
+  const t = columnLabel(e);
+  if (!t) return "__IGN__";
+  const override = colMap[lab + "|" + t];
+  if (override) return override === "__IGN__" ? "__SKIP__" : override;
+  const n = normalizeText(t);
+  if (columnAliases.has(n)) return columnAliases.get(n);
+  return n.includes("انبوب") || n.includes("استلام") && n.includes("fit") ? "موقف استلام انبوبة الfit" : n.includes("fit") ? "موقف تحليل ال fit" : n.includes("psa") ? "موقف تحليل ال PSA" : n.includes("عياد") || n.includes("مسئول") || n.includes("مسؤول") || n.includes("clinic") ? "مسؤول العيادة" : n.includes("ساب") || n.includes("sap") || n.includes("كود") || n.includes("وظيفي") || n.includes("رقم الموظف") || n.includes("emp") ? "رقم الساب" : n.includes("قومي") || n.includes("بطاق") || n.includes("هوي") || n.includes("national") || n.includes("nid") ? "الرقم القومي" : n.includes("تليفون") || n.includes("تلفون") || n.includes("موبايل") || n.includes("موبيل") || n.includes("هاتف") || n.includes("محمول") || n.includes("phone") || n.includes("mob") || n.includes("tel") ? "رقم التليفون" : n.includes("اسم") || n.includes("name") ? "الاسم" : n.includes("سن") || n.includes("عمر") || "age" === n ? "age" : n.includes("نوع") || n.includes("جنس") || "gender" === n ? "gender" : "__IGN__";
+}
+function inferIdentityColumns(e, t, n) {
+  const s = n.includes("الرقم القومي"),
+    o = n.includes("رقم التليفون"),
+    l = n.includes("رقم الساب");
+  if (s && o && l) return n;
+  const a = e.slice(t + 1, t + 40),
+    i = Math.max(n.length, ...a.map(e => Array.isArray(e) ? e.length : 0)),
+    r = [...n];
+  let d = -1,
+    p = 0,
+    c = -1,
+    m = 0,
+    g = -1,
+    u = 0;
+  for (let e = 0; e < i; e++) {
+    if (r[e] && "__IGN__" !== r[e] && "م" !== r[e]) continue;
+    let t = 0,
+      n = 0,
+      i = 0,
+      h = 0;
+    for (const s of a) {
+      const o = s?.[e];
+      null != o && "" !== String(o).trim() && (t++, looksLikeNationalId(o) && n++, looksLikePhone(o) && i++, looksLikeSap(o) && h++);
+    }
+    t && (!s && n >= 1 && n / t >= .35 && n > p && (p = n, d = e), !o && i >= 1 && i / t >= .35 && i > m && (m = i, c = e), !l && h >= 1 && h / t >= .35 && h > u && (u = h, g = e));
+  }
+  return !s && d > -1 && (r[d] = "الرقم القومي"), !o && c > -1 && c !== d && (r[c] = "رقم التليفون"), !l && g > -1 && g !== d && g !== c && (r[g] = "رقم الساب"), r;
+}
+const orderHeaders = ["FIT", "PSA"].map(kind => [
+  "رقم طلب "+kind, "رقم إحالة "+kind, kind+" Request ID", kind+" Referral ID", "رقم الطلب", "Request ID", "Referral ID"
+].map(v=>normalizeText(v)));
+const protectedLabels=new Set(orderHeaders.flat());
+function findLabHeader(matrix, colMap, lab) {
+  let index = 0;
+  let bestScore = 0;
+  let bestWidth = 0;
+  for (let row = 0; row < Math.min(matrix.length - 1, 150); row++) {
+    const labels = matrix[row];
+    if (!Array.isArray(labels)) continue;
+    const mapped = new Set();
+    let exact = 0;
+    let width = 0;
+    for (const label of labels) {
+      if (typeof label !== "string" || !label.trim()) continue;
+      width++;
+      const column = matchColumn(label, colMap, lab);
+      if (column === "__IGN__" || column === "__SKIP__") continue;
+      if (mapped.has(column)) continue;
+      mapped.add(column);
+      if (columnAliases.has(normalizeText(label))) exact++;
+    }
+    if (!row) bestWidth = width;
+    if (!bestScore && width > bestWidth) {
+      index = row;
+      bestWidth = width;
+    }
+    const identity = mapped.has("رقم الساب") || mapped.has("الرقم القومي") || mapped.has("الاسم");
+    if (!exact && (!identity || mapped.size < 2)) continue;
+    const score = exact * 10 + mapped.size * 3 + (identity ? 5 : 0);
+    if (score > bestScore) {
+      index = row;
+      bestScore = score;
+    }
+    // Strong headers in the normal template need no scan through data rows.
+    if (identity && exact >= 5) break;
+  }
+  const header = matrix[index] || [];
+  const labels = Array.from(header, (value, column) => columnLabel(value) || `عمود_${column + 1}`);
+  const columns = inferIdentityColumns(matrix, index, labels.map(label => protectedLabels.has(normalizeText(label)) ? "__SKIP__" : matchColumn(label, colMap, lab)));
+  const matched = columns.some(column => ["رقم الساب", "الرقم القومي", "الاسم"].includes(column));
+  const headerKeys = [];
+  header.forEach((value, column) => {
+    if (columnLabel(value)) headerKeys.push([column, normalizeText(value)]);
+  });
+  return {index, labels, columns, matched, headerKeys};
+}
+const arabicOrder = new Intl.Collator("ar");
+const exportSummaryTitle = "ملخص إحصائية التحاليل";
+const normalizedExportSummaryTitle = normalizeText(exportSummaryTitle);
+async function processSheets({
+  files,
+  dateIso,
+  site,
+  colMap
+}, checkOpen) {
+  // Record unique SAP→national ID associations while parsing. Never merge
+  // across labs. An inconsistent mapping remains ambiguous throughout the pass.
+  const nationalIdsBySap = new Map();
+  const e = formatVisitDate(dateIso),
+    n = site,
+    s = new Map(),
+    o = [],
+    diagnostics = [];
+  for (const t of files) {
+    const l = "borg" === t.lab ? "معمل البرج" : "معمل المختبر";
+    const report = {name: t.name, sheets: t.sheets.length, usedSheets: 0, rows: 0};
+    for (const a of t.sheets) {
+      const i = a.matrix;
+      if (!i || i.length < 2) continue;
+      const {index: r, labels: p, columns: c, matched, headerKeys} = findLabHeader(i, colMap, l);
+      // Never infer SAP, phone or national ID from an order number.
+      const labels = p.map(key=>normalizeText(key));
+      const orders = orderHeaders.map(aliases=>{
+        for(const alias of aliases){
+          const index=labels.indexOf(alias);
+          if(index<0)continue;
+          if(labels.lastIndexOf(alias)!==index)throw Error("عمود رقم الطلب مكرر. راجع الملف.");
+          return index;
+        }
+        return -1;
+      });
+      const firstRowCount = report.rows;
+      const nameColumn = c.indexOf("الاسم");
+      p.forEach((e, n) => {
+        s.has(e + t.lab) || s.set(e + t.lab, {
+          orig: e,
+          lab: l,
+          to: c[n] === "__SKIP__" ? "__IGN__" : c[n] || "__IGN__"
+        });
+      });
+      if (!matched) continue;
+      // Repeated lab statuses dominate legacy files. Cache a single last
+      // value for each type in this sheet only, not staff identifiers.
+      let previousFit, previousPsa, acceptedFit, acceptedPsa;
+      for (let s = r + 1; s < i.length; s++) {
+        if (!inWorker && s % 512 === 0) { await yieldToPage(); checkOpen(); }
+        const a = i[s];
+        if (!Array.isArray(a) || !a.some(value => value != null && value !== "")) continue;
+        if (headerKeys.every(([column, key]) => normalizeText(a[column]) === key)) continue;
+        if (a[nameColumn] && normalizeText(a[nameColumn]) === normalizedExportSummaryTitle) break;
+        const r = {
+          "م": "",
+          "رقم الساب": "",
+          "الاسم": "",
+          "الرقم القومي": "",
+          "رقم التليفون": "",
+          age: "",
+          gender: "",
+          "موقف تحليل ال fit": "",
+          "موقف استلام انبوبة الfit": "",
+          "موقف تحليل ال PSA": "",
+          "مسؤول العيادة": "",
+          "اسم المعمل": l,
+          "تاريخ حضور المعمل": e,
+          "موقف التشغيل": n,
+          "رقم طلب FIT": String(a[orders[0]] ?? "").trim(),
+          "رقم طلب PSA": String(a[orders[1]] ?? "").trim()
+        };
+        let d = "",
+          p = "",
+          fit = false,
+          psa = false;
+        for (let e = 0; e < c.length; e++) {
+          const t = c[e];
+          if (!t || "__IGN__" === t || "__SKIP__" === t || "م" === t || "اسم المعمل" === t || "تاريخ حضور المعمل" === t || "موقف التشغيل" === t) continue;
+          const n = cleanCellValue(a[e], t);
+          if (!n) continue;
+          if (t === "موقف استلام انبوبة الfit") {
+            if (!d) d = n;
+            if(n!==previousFit){
+              previousFit=n;
+              acceptedFit=/^(?:نعم|yes)(?=$|[\s./،,:؛-])/u.test(normalizeText(n));
+            }
+            fit ||= acceptedFit;
+          } else if (t === "موقف تحليل ال PSA") {
+            if (!p) p = n;
+            if(n!==previousPsa){
+              previousPsa=n;
+              acceptedPsa=/^تم سحب (?:العينه|عينه)(?=$|[\s./،,:؛-])/u.test(normalizeText(n));
+            }
+            psa ||= acceptedPsa;
+          } else if (!r[t]) {
+            r[t] = n;
+          }
+        }
+        if (!r["الرقم القومي"] || !r["رقم التليفون"] || !r["رقم الساب"]) for (let e = 0; e < a.length; e++) c[e] && "__IGN__" !== c[e] || (!r["الرقم القومي"] && looksLikeNationalId(a[e]) ? r["الرقم القومي"] = cleanCellValue(a[e], "الرقم القومي") : !r["رقم التليفون"] && looksLikePhone(a[e]) ? r["رقم التليفون"] = cleanCellValue(a[e], "رقم التليفون") : !r["رقم الساب"] && looksLikeSap(a[e]) && (r["رقم الساب"] = cleanCellValue(a[e], "رقم الساب")));
+        if (!r["رقم الساب"] && !r["الرقم القومي"] && (!r["الاسم"] || ["اجمالي", "الاجمالي", "total"].includes(normalizeText(r["الاسم"])))) continue;
+        if (r["الرقم القومي"] && (!r.age || !r.gender)) {
+          const e = ageAndGender(r["الرقم القومي"], dateIso);
+          e && (r.age || (r.age = e.age), r.gender || (r.gender = e.gender));
+        }
+        r["موقف استلام انبوبة الfit"] = fit ? "نعم" : d;
+        r["موقف تحليل ال PSA"] = psa ? "تم سحب العينة" : p;
+        r.__lab = t.lab;
+        r.__fit = fit;
+        r.__psa = psa;
+        const nid=r["الرقم القومي"],sap=r["رقم الساب"];
+        if(sap && nid && looksLikeNationalId(nid)){
+          const key=t.lab+"|"+normalizeText(sap,false);
+          const known=nationalIdsBySap.get(key);
+          if(known===undefined)nationalIdsBySap.set(key,nid);
+          else if(known!==nid)nationalIdsBySap.set(key,"");
+        }
+        o.push(r);
+        report.rows++;
+      }
+      if (report.rows > firstRowCount) report.usedSheets++;
+    }
+    diagnostics.push(report);
+  }
+  const a = new Map(),
+    i = [],
+    r = e => originalColumns.reduce((t, n) => t + (e[n] ? 1 : 0), 0);
+  let pass=0;
+  for (const e of o) {
+    if(!inWorker && ++pass%512===0){await yieldToPage();checkOpen();}
+    const sap = normalizeText(e["رقم الساب"], false);
+    const validNid = e["الرقم القومي"] && looksLikeNationalId(e["الرقم القومي"]) ? e["الرقم القومي"] : "";
+    const nationalId = validNid || (sap && nationalIdsBySap.get(e.__lab + "|" + sap));
+    const sourceId = !nationalId && !sap && normalizeText(e["الرقم القومي"], false);
+    const identity = nationalId ? "nid|" + nationalId
+      : sap ? "sap|" + sap : sourceId ? "id|" + sourceId : "name|" + normalizeText(e["الاسم"]);
+    const s = JSON.stringify([e.__lab, identity.startsWith("name|") ? "row|" + a.size : identity,
+      e["رقم طلب FIT"], e["رقم طلب PSA"]]);
+    if (a.has(s)) {
+      const n = a.get(s),
+        o = n.__fit,
+        l = n.__psa,
+        d = e.__fit,
+        p = e.__psa,
+        c = r(e) > r(n) ? e : n,
+        m = c === e ? n : e;
+      c.__fitHits = (n.__fitHits || 0) + (d ? 1 : 0), c.__psaHits = (n.__psaHits || 0) + (p ? 1 : 0);
+      for (const e of originalColumns) ["م", "اسم المعمل", "تاريخ حضور المعمل", "موقف التشغيل"].includes(e) || !c[e] && m[e] && (c[e] = m[e]);
+      if (nationalId) c["الرقم القومي"] = nationalId;
+      (o || d) && (c.__fit = !0, c["موقف استلام انبوبة الfit"] = "نعم"), (l || p) && (c.__psa = !0, c["موقف تحليل ال PSA"] = "تم سحب العينة"), a.set(s, c);
+      const g = c["الاسم"] || "بدون اسم",
+        u = c["رقم الساب"] || c["الرقم القومي"] || "—",
+        h = c["اسم المعمل"];
+      o && !l && !d && p || !o && l && d && !p ? i.push({
+        type: "merge",
+        name: g,
+        sap: u,
+        lab: h,
+        detail: "تم دمج «نعم» (FIT) و«تم سحب العينة» (PSA) في صف واحد بدون تكرار"
+      }) : (o && d && i.push({
+        type: "dup_fit",
+        name: g,
+        sap: u,
+        lab: h,
+        detail: `تكرر «نعم» (FIT) ${c.__fitHits} مرات — تم حذف التكرار`
+      }), l && p && i.push({
+        type: "dup_psa",
+        name: g,
+        sap: u,
+        lab: h,
+        detail: `تكرر «تم سحب العينة» (PSA) ${c.__psaHits} مرات — تم حذف التكرار`
+      }), o && d || l && p || i.push({
+        type: "dup_other",
+        name: g,
+        sap: u,
+        lab: h,
+        detail: "موظف مكرر — تم دمج البيانات الناقصة وحذف المكرر"
+      }));
+    } else e.__fitHits = e.__fit ? 1 : 0, e.__psaHits = e.__psa ? 1 : 0, a.set(s, e);
+  }
+  const d = new Map();
+  for (const e of a.values()) {
+    if(!inWorker && ++pass%768===0){await yieldToPage();checkOpen();}
+    const t = normalizeText(e["رقم الساب"], !1) || normalizeText(e["الرقم القومي"], !1) || normalizeText(e["الاسم"]);
+    t && (d.has(t) && d.get(t).__lab !== e.__lab ? i.push({
+      type: "cross_lab",
+      name: e["الاسم"] || "بدون اسم",
+      sap: e["رقم الساب"] || e["الرقم القومي"] || "—",
+      lab: "البرج + المختبر",
+      detail: "تنبيه: هذا الموظف موجود في شيت معمل البرج والمختبر معاً"
+    }) : d.set(t, e));
+  }
+  const g = Array.from(a.values()).sort((e, t) => arabicOrder.compare(e["اسم المعمل"], t["اسم المعمل"]) || arabicOrder.compare(e["الاسم"] || "", t["الاسم"] || ""));
+  g.forEach((e, t) => {
+    e["م"] = t + 1;
+  });
+  const h = e => e.filter(e => e.__fit || e.__psa).map((e, t) => ({
+    ...e,
+    "م": t + 1,
+    "موقف استلام انبوبة الfit": e.__fit ? "نعم" : "",
+    "موقف تحليل ال PSA": e.__psa ? "تم سحب العينة" : ""
+  }));
+  return {
+    origAll: g,
+    labBorg: h(g.filter(e => e.__lab === "borg")),
+    labMokh: h(g.filter(e => e.__lab === "mokhtabar")),
+    headers: [...s.values()],
+    alerts: i,
+    diagnostics
+  };
+}
+async function addWorksheet(e, t, n, s, o, a, i, dateIso, site, checkOpen) {
+  const r = e.addWorksheet(n, {
+      views: [{
+        rightToLeft: !0,
+        state: "frozen",
+        ySplit: 3
+      }],
+      pageSetup: {
+        paperSize: 9,
+        orientation: "landscape",
+        fitToPage: !0,
+        fitToWidth: 1,
+        fitToHeight: 1,
+        horizontalCentered: !0,
+        verticalCentered: !1,
+        margins: {
+          left: .15,
+          right: .15,
+          top: .2,
+          bottom: .2,
+          header: .1,
+          footer: .1
+        }
+      }
+    }),
+    d = {
+      "م": 8,
+      "رقم الساب": 15,
+      "الاسم": 30,
+      "الرقم القومي": 22,
+      "رقم التليفون": 18,
+      age: 12,
+      gender: 13,
+      "موقف تحليل ال fit": 24,
+      "موقف استلام انبوبة الfit": 30,
+      "موقف تحليل ال PSA": 25,
+      "مسؤول العيادة": 21,
+      "اسم المعمل": 18,
+      "تاريخ حضور المعمل": 22,
+      "موقف التشغيل": 17
+    },
+    c = o.length,
+    m = excelColumn(c),
+    g = formatVisitDate(dateIso);
+  r.columns = o.map(e => ({
+    width: d[e] || 15
+  }));
+  const u = {
+      name: "Sakkal Majalla",
+      size: 13,
+      bold: !0,
+      color: {
+        argb: "FF424242"
+      }
+    },
+    h = {
+      name: "Sakkal Majalla",
+      size: 14,
+      bold: !0,
+      color: {
+        argb: "FFFFFFFF"
+      }
+    },
+    v = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: !0
+    },
+    L = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: !1
+    },
+    A = {
+      top: {
+        style: "thin",
+        color: {
+          argb: "FFD9E2F3"
+        }
+      },
+      bottom: {
+        style: "thin",
+        color: {
+          argb: "FFD9E2F3"
+        }
+      },
+      left: {
+        style: "thin",
+        color: {
+          argb: "FFD9E2F3"
+        }
+      },
+      right: {
+        style: "thin",
+        color: {
+          argb: "FFD9E2F3"
+        }
+      }
+    },
+    y = {
+      top: {
+        style: "medium",
+        color: {
+          argb: "FF0055B8"
+        }
+      },
+      bottom: {
+        style: "medium",
+        color: {
+          argb: "FF0055B8"
+        }
+      },
+      left: {
+        style: "medium",
+        color: {
+          argb: "FF0055B8"
+        }
+      },
+      right: {
+        style: "medium",
+        color: {
+          argb: "FF0055B8"
+        }
+      }
+    };
+  r.mergeCells(`A1:${m}1`);
+  const E = r.getCell("A1");
+  E.value = `مجموعة العربي — إدارة الطب المهني  |  ${a}`, E.font = {
+    name: "Sakkal Majalla",
+    size: 18,
+    bold: !0,
+    color: {
+      argb: "FFFFFFFF"
+    }
+  }, E.alignment = v, E.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: {
+      argb: "FF0055B8"
+    }
+  }, r.getRow(1).height = 42, null !== t && r.addImage(t, {
+    tl: {
+      col: .15,
+      row: .1
+    },
+    ext: {
+      width: 96,
+      height: 42
+    }
+  }), r.mergeCells(`A2:${m}2`);
+  const F = r.getCell("A2");
+  F.value = `تاريخ حضور المعمل: ${g}   |   الموقع: ${site}   |   العدد: ${s.length}   |   ELARABY صُناع الثقة`, F.font = {
+    name: "Sakkal Majalla",
+    size: 13,
+    bold: !0,
+    color: {
+      argb: "FF0055B8"
+    }
+  }, F.alignment = v, F.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: {
+      argb: i ? "FFD6EEFA" : "FFD9E2F3"
+    }
+  }, r.getRow(2).height = 23;
+  const _ = r.getRow(3);
+  _.values = o, _.height = 30, _.eachCell(e => {
+    e.font = h, e.alignment = L, e.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: i ? "FF00A7E1" : "FF0055B8"
+      }
+    }, e.border = y;
+  });
+  const M = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: i ? "FFEBF6FD" : "FFEDF1F8"
+      }
+    },
+    k = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: "FFFFFFFF"
+      }
+    };
+  let x = 0,
+    S = 0;
+  for (let t = 0; t < s.length; t++) {
+    if (!inWorker && t % 256 === 0) { await yieldToPage(); checkOpen(); }
+    const e = s[t];
+    "نعم" === e["موقف استلام انبوبة الfit"] && x++, "تم سحب العينة" === e["موقف تحليل ال PSA"] && S++;
+    const n = r.getRow(4 + t);
+    n.values = o.map(n => {
+      if ("م" === n) return t + 1;
+      const s = e[n];
+      if (null == s || "" === String(s).trim()) return null;
+      const o = String(s).trim();
+      if ("age" === n) {
+        const e = parseInt(o, 10);
+        return isNaN(e) ? null : e;
+      }
+      const identifier = n === "رقم الساب" || n === "الرقم القومي" || n === "رقم التليفون";
+      return identifier && /^(0|[1-9]\d{0,14})$/.test(o) ? Number(o) : o;
+    }), n.height = 22;
+    const rowFill = t % 2 == 0 ? M : k;
+    for (let e = 1; e <= c; e++) {
+      const t = n.getCell(e);
+      t.font = u, t.alignment = v, t.border = A, t.fill = rowFill;
+      const l = o[e - 1];
+      "number" == typeof t.value && ("رقم التليفون" === l ? t.numFmt = "00000000000" : "الرقم القومي" !== l && "رقم الساب" !== l || (t.numFmt = "0"));
+    }
+  }
+  const w = Math.max(4, 4 + s.length - 1);
+  r.autoFilter = {
+    from: {
+      row: 3,
+      column: 1
+    },
+    to: {
+      row: w,
+      column: c
+    }
+  };
+  const B = excelColumn(o.indexOf("موقف استلام انبوبة الfit") + 1),
+    C = excelColumn(o.indexOf("موقف تحليل ال PSA") + 1),
+    $ = w + 2,
+    T = c - 2,
+    P = T - 1;
+  r.mergeCells(`${excelColumn(3)}${$}:${excelColumn(T)}${$}`), Object.assign(r.getCell(`${excelColumn(3)}${$}`), {
+    value: exportSummaryTitle,
+    font: h,
+    alignment: v,
+    fill: {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: "FF0055B8"
+      }
+    }
+  }), r.getRow($).height = 24;
+  for (let e = 3; e <= T; e++) r.getRow($).getCell(e).border = y;
+  [["عدد تحاليل الـ FIT (نعم)", `COUNTIF(${B}4:${B}${w},"نعم")`, x, "FFEDF1F8"], ["عدد تحاليل الـ PSA (تم سحب العينة)", `COUNTIF(${C}4:${C}${w},"تم سحب العينة")`, S, "FFEBF6FD"], ["الإجمالي الكلي للتحاليل (FIT + PSA)", `SUM(${excelColumn(P)}${$ + 1}:${excelColumn(P)}${$ + 2})`, x + S, "FFD9E2F3"]].forEach(([e, t, n, s], o) => {
+    const l = $ + 1 + o;
+    r.mergeCells(`${excelColumn(3)}${l}:${excelColumn(P - 1)}${l}`), r.mergeCells(`${excelColumn(P)}${l}:${excelColumn(T)}${l}`), Object.assign(r.getCell(`${excelColumn(3)}${l}`), {
+      value: e,
+      font: {
+        name: "Sakkal Majalla",
+        size: 14,
+        bold: !0,
+        color: {
+          argb: "FF003E8A"
+        }
+      },
+      alignment: v,
+      fill: {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: {
+          argb: s
+        }
+      }
+    }), Object.assign(r.getCell(`${excelColumn(P)}${l}`), {
+      value: {
+        formula: t,
+        result: n
+      },
+      font: {
+        name: "Sakkal Majalla",
+        size: 15,
+        bold: !0,
+        color: {
+          argb: "FF0055B8"
+        }
+      },
+      alignment: v,
+      fill: {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: {
+          argb: s
+        }
+      }
+    }), r.getRow(l).height = 23;
+    for (let e = 3; e <= T; e++) r.getRow(l).getCell(e).border = 2 === o ? y : A;
+  });
+  const D = $ + 5,
+    O = Math.floor(c / 2),
+    I = O,
+    R = O + 2,
+    j = c - 1,
+    N = a.includes("البرج") && !a.includes("المختبر") ? "توقيع المستلم من معمل البرج" : a.includes("المختبر") && !a.includes("البرج") ? "توقيع المستلم من معمل المختبر" : "توقيع المستلم من المعمل (البرج / المختبر)";
+  r.mergeCells(`${excelColumn(2)}${D}:${excelColumn(I)}${D}`), r.mergeCells(`${excelColumn(R)}${D}:${excelColumn(j)}${D}`), Object.assign(r.getCell(`${excelColumn(2)}${D}`), {
+    value: "توقيع المستلم من العربي — الطب المهني",
+    font: h,
+    alignment: L,
+    fill: {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: "FF0055B8"
+      }
+    }
+  }), Object.assign(r.getCell(`${excelColumn(R)}${D}`), {
+    value: N,
+    font: h,
+    alignment: L,
+    fill: {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: "FF00A7E1"
+      }
+    }
+  }), r.getRow(D).height = 28;
+  for (let e = 2; e <= I; e++) r.getRow(D).getCell(e).border = y;
+  for (let e = R; e <= j; e++) r.getRow(D).getCell(e).border = y;
+  const H = D + 1;
+  r.mergeCells(`${excelColumn(2)}${H}:${excelColumn(I)}${H}`), r.mergeCells(`${excelColumn(R)}${H}:${excelColumn(j)}${H}`), Object.assign(r.getCell(`${excelColumn(2)}${H}`), {
+    value: "التوقيع: ................................................",
+    font: {
+      name: "Sakkal Majalla",
+      size: 14,
+      bold: !0,
+      color: {
+        argb: "FF424242"
+      }
+    },
+    alignment: L,
+    fill: {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: "FFFFFFFF"
+      }
+    }
+  }), Object.assign(r.getCell(`${excelColumn(R)}${H}`), {
+    value: "التوقيع: ................................................",
+    font: {
+      name: "Sakkal Majalla",
+      size: 14,
+      bold: !0,
+      color: {
+        argb: "FF424242"
+      }
+    },
+    alignment: L,
+    fill: {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: "FFFFFFFF"
+      }
+    }
+  }), r.getRow(H).height = 38;
+  for (let e = 2; e <= I; e++) r.getRow(H).getCell(e).border = y;
+  for (let e = R; e <= j; e++) r.getRow(H).getCell(e).border = y;
+  r.pageSetup.printArea = `A1:${m}${H}`, r.pageSetup.fitToPage = !0, r.pageSetup.fitToWidth = 1, r.pageSetup.fitToHeight = 1, delete r.pageSetup.scale;
+}
+async function exportSheets({
+  kind,
+  dateIso,
+  site,
+  forceLab,
+  origAll,
+  labMerged,
+  labBorg,
+  labMokh
+}, checkOpen) {
+  await requireLibrary("writer");
+  const workbook = new self.ExcelJS.Workbook();
+  workbook.views = [{
+    rightToLeft: true
+  }];
+  const logo = workbook.addImage({
+    base64: workbookLogo,
+    extension: "png"
+  });
+  const add = (name, rows, columns, caption, mokhtabar = false) => addWorksheet(workbook, logo, name, rows, columns, caption, mokhtabar, dateIso, site, checkOpen);
+  if (kind === "orig27") {
+    await add("النسخة الأصلية", origAll, uploadColumns, "النسخة الأصلية المجمعة — كل البيانات");
+  } else {
+    if (kind === "both" && labMerged.length) {
+      const lab = forceLab === "borg" ? "معمل البرج" : forceLab === "mokhtabar" ? "معمل المختبر" : "معمل البرج والمختبر";
+      await add("المجمع بالشروط", labMerged, printColumns, "المجمع بالشروط — " + lab, forceLab === "mokhtabar");
+    }
+    if ((kind === "both" || kind === "borg") && labBorg.length) await add("معمل البرج", labBorg, printColumns, "كشف معمل البرج");
+    if ((kind === "both" || kind === "mokh") && labMokh.length) await add("معمل المختبر", labMokh, printColumns, "كشف معمل المختبر", true);
+  }
+  return workbook.xlsx.writeBuffer({
+    useSharedStrings: true,
+    useStyles: true,
+    zip: {
+      compression: "DEFLATE",
+      compressionOptions: {
+        level: 3
+      }
+    }
+  });
+}
+
+function readFileBytes(file) {
+  if (typeof file.arrayBuffer === "function") return file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error("format"));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+const uploadColumns = [...originalColumns,"رقم طلب FIT","رقم طلب PSA"];
+// Hash the same compact UTF-8 matrix sent through the approved 2027 route.
+// The conditional print rows and the presentation filters are never upload inputs.
+async function snapshot27(data,checkOpen) {
+  const matrix = data.origAll.map(row=>{
+    const fields=new Array(uploadColumns.length);
+    for(let col=0;col<fields.length;col++)fields[col]=String(row[uploadColumns[col]]??"");
+    return fields;
+  });
+  const bytes = new TextEncoder().encode(JSON.stringify(matrix));
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
+    b=>b.toString(16).padStart(2,"0")).join("");
+  checkOpen();
+  const print = rows=>new Blob([JSON.stringify(rows.map(row=>printColumns.map(key=>row[key])))]);
+  return {count:matrix.length,hash,preview:matrix.slice(0,10),original:new Blob([bytes]),
+    borg:print(data.labBorg),mokh:print(data.labMokh),borgCount:data.labBorg.length,mokhCount:data.labMokh.length,
+    diagnostics:data.diagnostics,headers:data.headers.filter(h=>!protectedLabels.has(normalizeText(h.orig))),
+    alertCount:data.alerts.length,fit:data.labMerged.filter(r=>r.__fit).length,psa:data.labMerged.filter(r=>r.__psa).length};
+}
+async function unpack27({kind,dateIso,site,snapshot,forceLab}){
+  const unpack=async (blob,keys)=>JSON.parse(await blob.text()).map(values=>
+    Object.fromEntries(keys.map((key,i)=>[key,values[i]])));
+  if(kind==="orig27") return {kind,dateIso,site,origAll:await unpack(snapshot.original,uploadColumns)};
+  if(!["both","borg","mokh"].includes(kind)) throw Error("export");
+  const labBorg=kind==="mokh"?[]:await unpack(snapshot.borg,printColumns);
+  const labMokh=kind==="borg"?[]:await unpack(snapshot.mokh,printColumns);
+  const labMerged=kind==="both"?[...labBorg,...labMokh].map((r,i)=>({...r,"م":i+1,
+    "اسم المعمل":forceLab==="borg"?"معمل البرج":forceLab==="mokhtabar"?"معمل المختبر":r["اسم المعمل"]})):[];
+  return {kind,dateIso,site,forceLab,labBorg,labMokh,labMerged};
+}
+function createLabEngine() {
+  const workbooks = new Map();
+  let closed = false, dataset, search;
+  // Keep the workbook and result arrays in the active engine. Return only the requested page.
+  function release() { dataset = search = null; }
+  function mergedRow(row,i,lab) {
+    return {...row,"م":i+1,"اسم المعمل":lab==="borg"?"معمل البرج":lab==="mokhtabar"?"معمل المختبر":row["اسم المعمل"]};
+  }
+  async function preview({view,query,forceLab,page}) {
+    if (!dataset) throw Error("missing");
+    const rows = {orig:dataset.origAll,merged:dataset.labMerged,borg:dataset.labBorg,mokh:dataset.labMokh}[view];
+    const columns = view==="orig"?uploadColumns:printColumns;
+    query=normalizeText(query||"");
+    const rowAt = index=>view==="merged"?mergedRow(rows[index],index,forceLab):rows[index];
+    const key = JSON.stringify([view,forceLab,query]);
+    if (search?.key!==key) {
+      const indices=[];
+      if(query) for(let i=0;i<rows.length;i++){
+        if(!inWorker && i%512===0){await yieldToPage();checkOpen();}
+        const row=rowAt(i);
+        if(columns.some(c=>normalizeText(row[c]??"").includes(query)))indices.push(i);
+      }
+      search={key,indices};
+    }
+    const count=query?search.indices.length:rows.length;
+    page=Math.max(0,Math.min(page,Math.ceil(count/30)-1));
+    const data=[];
+    for(let i=30*page;i<Math.min(30*page+30,count);i++)data.push(rowAt(query?search.indices[i]:i));
+    return {rows:data,page,count};
+  }
+  function checkOpen() { if (closed) throw Error("cancelled"); }
+  return {
+    async execute(operation, payload) {
+      checkOpen();
+      if (!inWorker) { await yieldToPage(); checkOpen(); }
+      if (operation === "ready") return true;
+      if (operation === "warmInput") { await requireLibrary("reader");checkOpen();return true; }
+      if (operation === "remove") {release();return workbooks.delete(payload.fileId);}
+      if (operation === "preview") return preview(payload);
+      if (operation === "alerts") {
+        if (!dataset) throw Error("missing");
+        return dataset.alerts.slice(payload.start,payload.start+24);
+      }
+      if (operation === "import") {
+        release();
+        await requireLibrary("reader");
+        const bytes = payload.buffer || await readFileBytes(payload.file);
+        checkOpen();
+        if (!/\.(?:xlsx|xlsm|xlsb|xls|csv)$/i.test(payload.name||"")) throw Error("format");
+        const {sheets,error}=await readLabWorkbook(bytes,payload.name,checkOpen);
+        checkOpen();
+        if (error || !sheets.some(sheet => sheet.matrix.length > 1)) throw Error(error || "empty");
+        workbooks.set(payload.fileId, sheets);
+        return {sheetCount:sheets.length};
+      }
+      if (operation === "prepare27") {
+        const day=payload.dateIso;
+        if(!/^2027-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||
+           new Date(day).toISOString().slice(0,10)!==day||!payload.site||
+           !payload.files.length||payload.files.some(f=>!["borg","mokhtabar"].includes(f.lab)))
+          throw Error("راجع تاريخ عمل ٢٠٢٧ والمعمل والموقع.");
+        const files = payload.files.map(file => ({...file, sheets:workbooks.get(file.id)}));
+        if (files.some(file => !file.sheets)) throw Error("missing");
+        release();
+        const info=await processSheets({...payload, files},checkOpen);
+        workbooks.clear();
+        const labMerged=info.labBorg.concat(info.labMokh);
+        dataset={...info,labMerged};
+        return snapshot27(dataset,checkOpen);
+      }
+      if (operation === "export") {
+        const bytes=await exportSheets(await unpack27(payload),checkOpen);
+        checkOpen();
+        return ArrayBuffer.isView(bytes) ? bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength) : bytes;
+      }
+      throw Error("operation");
+    },
+    dispose() { closed = true; release(); workbooks.clear(); }
+  };
+}
+
+if (inWorker) {
+  const core = createLabEngine();
+  self.onmessage = async ({data:{id, operation, payload}}) => {
+    try {
+      const result = await core.execute(operation, payload);
+      self.postMessage({id, result}, operation === "export" ? [result] : []);
+    } catch (error) {
+      self.postMessage({id, error:error.message || "operation"});
+    }
+  };
+  return;
+}
+  function workerEngine() {
+    const worker = new Worker(scriptURL);
+    let pending;
+    let sequence = 0;
+    let broken = false;
+    function settle(error, result) {
+      if (!pending) return;
+      const job = pending;
+      pending = null;
+      clearTimeout(job.timer);
+      if (error) job.reject(Error(error));
+      else job.resolve(result);
+    }
+    function lostWorker() { broken = true; settle("worker"); }
+    worker.onerror = event => { event.preventDefault(); lostWorker(); };
+    worker.onmessageerror = lostWorker;
+    worker.onmessage = ({data}) => {
+      if (pending && data.id === pending.id) settle(data.error, data.result);
+    };
+    return {
+      execute(operation, payload) {
+        if (broken) return Promise.reject(Error("worker"));
+        return new Promise((resolve, reject) => {
+          const id = ++sequence;
+          const timer = setTimeout(() => {
+            broken=true;
+            worker.terminate();
+            settle(operation==="ready"?"worker":"timeout");
+          },operation==="ready"?3500:operation==="export"?300000:120000);
+          pending = {id, timer, resolve, reject};
+          try { worker.postMessage({id, operation, payload}); }
+          catch { settle("worker"); }
+        });
+      },
+      dispose() { settle("cancelled"); worker.terminate(); }
+    };
+  }
+
+
+// Serialise messages: simultaneous alerts and paging must never lose a worker reply.
+function createCollector(){
+  let closed=false, runtime, tail=Promise.resolve();
+  function check(){if(closed)throw Error("cancelled");}
+  async function execute(op,payload){
+    check();
+    if(!runtime){
+      if(typeof Worker==="function" && location.protocol!=="file:"){
+        try{runtime=workerEngine();await runtime.execute("ready",{});}
+        catch{runtime?.dispose();runtime=null;check();}
+      }
+      runtime ||= createLabEngine();
+    }
+    check();
+    const value=await runtime.execute(op,payload).catch(error=>{
+      const messages={format:"ملف غير صالح. راجع صيغة Excel.",empty:"ملف فارغ أو تنقصه صفوف.",reader:"تعذر تجهيز قارئ الملفات.",
+        writer:"تعذر تجهيز تصدير Excel.",worker:"توقفت معالجة الملف. أعد التجهيز.",timeout:"انتهت مهلة المعالجة. أعد التجهيز."};
+      throw Error(messages[error.message]||error.message);
+    });
+    check();return value;
+  }
+  return {execute(op,payload){
+    const next=tail.then(()=>execute(op,payload));
+    tail=next.then(()=>{},()=>{});
+    return next;
+  },dispose(){closed=true;runtime?.dispose();runtime=null;}};
+}
+function mountReview(host, runtime, data, active, remap) {
+  let disposed=false, alertTurn=0, alertPage=0, searchTurn=0, searchTimer, resultPage=0;
+  const rowsPerPage=30,alertsPerPage=24;
+  const panel=document.createElement('div');
+  panel.className="v20-report";
+  const summary=document.createElement("div");summary.className="v20-collector-summary";
+  const byId=id=>id==="opmLabSheetsOverlay"?panel:panel.querySelector("#"+id)||summary.querySelector("#"+id);
+  const valid=()=>!disposed&&active()&&panel.isConnected;
+  const state={fit:data.fit,psa:data.psa,origAll:{length:data.count},labMerged:{length:data.borgCount+data.mokhCount},
+    labBorg:{length:data.borgCount},labMokh:{length:data.mokhCount},alerts:{length:data.alertCount},headers:data.headers,
+    diagnostics:data.diagnostics,q:"",view:"merged",forceLab:"auto",processed:true};
+  const escapeHtml = e => String(e ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  async function readPage(operation,payload,current) {
+    if(!valid()||!current())return null;
+    try{
+      const result=await runtime.execute(operation,payload);
+      return valid()&&current()?result:null;
+    }catch{
+      if(valid()&&current())panel.querySelector("output").textContent="تعذرت المعاينة. أعد التجهيز.";
+      return null;
+    }
+  }
+  function chooseView(view) {
+    state.view = view;
+    resultPage = 0;
+    byId("opmLabSheetsOverlay").querySelectorAll("[data-ls-v]").forEach(button => {
+      const selected = button.dataset.lsV === view;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+  }
+
+  function paintDiagnostics() {
+    const box = byId("opmLsDiagnostics");
+    const notes = [];
+    if (!state.origAll.length) {
+      notes.push("مفيش صفوف اتعرفت كسجلات. راجع أعمدة الساب أو الرقم القومي أو الاسم من «تعديل الأعمدة».");
+    } else if (!state.labMerged.length) {
+      notes.push("السجلات موجودة في «الأصلية». مفيش حالات مطابقة لشروط استلام أنبوبة FIT أو سحب عينة PSA.");
+    }
+    for (const {name, rows, sheets, usedSheets} of state.diagnostics) {
+      if (!rows) notes.push(`${name} · مفيش تبويب اتعرفت فيه سجلات. راجع عناوين الأعمدة والبيانات.`);
+      else if (usedSheets < sheets) notes.push(`${name} · اتجمّع ${usedSheets} من ${sheets} تبويب. التبويبات الباقية فاضية أو أعمدتها محتاجة مراجعة.`);
+    }
+    box.hidden = !notes.length;
+    box.innerHTML = notes.map(note => `<li>${escapeHtml(note)}</li>`).join("");
+  }
+
+  function paintColumnMap() {
+    const supported = ["__IGN__", ...originalColumns.filter(column => !["م", "اسم المعمل", "تاريخ حضور المعمل", "موقف التشغيل"].includes(column))];
+    byId("opmLsMapGrid").innerHTML = state.headers.map(header => `
+    <label class="opm-ls-map-row">
+      <span title="${escapeHtml(header.orig)}">${escapeHtml(header.orig)} <small>${escapeHtml(header.lab)}</small></span>
+      <select data-o="${escapeHtml(header.orig)}" data-lab="${escapeHtml(header.lab)}" class="opm-ls-msel">
+        ${supported.map(column => `<option value="${escapeHtml(column)}" ${column === header.to ? "selected" : ""}>${column === "__IGN__" ? "تجاهل العمود" : escapeHtml(column)}</option>`).join("")}
+      </select>
+    </label>`).join("");
+  }
+  function $() {
+    const {fit,psa}=state;
+    byId("opmLsKFit").textContent = fit;
+    byId("opmLsKPsa").textContent = psa;
+    byId("opmLsKTot").textContent = fit + psa;
+    for (const [id, rows] of [["Orig", state.origAll], ["Merged", state.labMerged], ["Borg", state.labBorg], ["Mokh", state.labMokh]]) {
+      byId("opmLsT" + id).textContent = rows.length;
+    }
+    const alerts = byId("opmLsAlertsBox");
+    alerts.hidden = !state.alerts.length;
+    byId("opmLsAlertTotal").textContent = state.alerts.length;
+    if (alerts.open) paintAlerts();
+
+    void paintTable();
+  }
+  async function paintAlerts() {
+    if(!state.processed||!state.alerts.length)return;
+    const turn=++alertTurn;
+    alertPage=Math.max(0,Math.min(alertPage,Math.ceil(state.alerts.length/alertsPerPage)-1));
+    const alerts=await readPage("alerts",{start:alertPage*alertsPerPage},()=>turn===alertTurn);
+    if(!alerts||turn!==alertTurn)return;
+    byId("opmLsAlertList").innerHTML = alerts.map(alert => `
+    <div class="opm-ls-arow">
+      <div><span class="opm-ls-atag">${escapeHtml(alert.lab)}</span> <b>${escapeHtml(alert.name)}</b> <small>(${escapeHtml(alert.sap)})</small></div>
+      <span class="opm-ls-adet ${alert.type === "merge" ? "is-ok" : "is-warn"}">${escapeHtml(alert.detail)}</span>
+    </div>`).join("");
+    paintPager("Alerts", alertPage, alertsPerPage, state.alerts.length);
+  }
+  function paintPager(name, page, size, count) {
+    const start = page * size;
+    byId("opmLs" + name + "Range").textContent = count ? `${start + 1}–${Math.min(start + size, count)} من ${count}` : "0";
+    byId("opmLs" + name + "Prev").disabled = start === 0;
+    byId("opmLs" + name + "Next").disabled = start + size >= count;
+  }
+  async function paintTable() {
+    if (!state.processed) return;
+    const turn = ++searchTurn;
+    const columns = state.view === "orig" ? uploadColumns : printColumns;
+    const matched=await readPage("preview",{view:state.view,query:normalizeText(state.q),forceLab:state.forceLab,page:resultPage},()=>turn===searchTurn);
+    if(!matched||turn!==searchTurn)return;
+    resultPage=matched.page;
+    byId("opmLsTEmpty").hidden = Boolean(matched.count);
+    byId("opmLsTHead").innerHTML = matched.count ? `<tr>${columns.map(column => `<th scope="col">${escapeHtml(column)}</th>`).join("")}</tr>` : "";
+    byId("opmLsTBody").innerHTML = matched.rows.map(row => `<tr>${columns.map(column => `<td>${escapeHtml(row[column] ?? "")}</td>`).join("")}</tr>`).join("");
+    paintPager("Results", resultPage, rowsPerPage, matched.count);
+  }
+  function pager(name) {
+    return `<nav class="opm-ls-pager" aria-label="${name === "Alerts" ? "صفحات التنبيهات" : "صفحات المعاينة"}">
+    <button type="button" id="opmLs${name}Prev" disabled>السابق</button>
+    <span id="opmLs${name}Range" role="status"></span>
+    <button type="button" id="opmLs${name}Next" disabled>التالي</button>
+  </nav>`;
+  }
+  panel.innerHTML=`<output role="status"></output><ul id="opmLsDiagnostics" class="opm-ls-card opm-ls-file-notes" aria-live="polite" hidden></ul>
+            <div class="opm-ls-kpis">
+              <div class="opm-ls-kpi is-teal"><small>استلام عينة FIT</small><strong id="opmLsKFit">0</strong></div>
+              <div class="opm-ls-kpi is-sky"><small>سحب عينة PSA</small><strong id="opmLsKPsa">0</strong></div>
+              <div class="opm-ls-kpi is-hero"><small>إجمالي التحاليل</small><strong id="opmLsKTot">0</strong></div>
+            </div>
+
+<div class="opm-ls-hint-bar">
+              <span>راجع الأعمدة قبل الإرسال.</span>
+              <button type="button" id="opmLsAdvBtn" class="opm-ls-link" aria-controls="opmLsAdvBox" aria-expanded="false">تعديل الأعمدة</button>
+            </div>
+            <div id="opmLsAdvBox" class="opm-ls-adv" hidden>
+              <div class="opm-ls-adv-hd">
+                <span>ربط الأعمدة المكتشفة</span>
+                <button type="button" id="opmLsApplyMapBtn" class="opm-ls-pick is-borg">تطبيق</button>
+              </div>
+              <div id="opmLsMapGrid" class="opm-ls-map-grid"></div>
+            </div>
+<div class="opm-ls-force-row">
+                      <span>اسم المعمل في طباعة المجمع فقط</span>
+                      <button type="button" data-ls-force="auto" class="opm-ls-fbtn is-active">عادي (البرج والمختبر)</button>
+                      <button type="button" data-ls-force="borg" class="opm-ls-fbtn">الكل برج</button>
+                      <button type="button" data-ls-force="mokhtabar" class="opm-ls-fbtn">الكل مختبر</button>
+                    </div>
+<details id="opmLsAlertsBox" class="opm-ls-card opm-ls-alerts" hidden>
+              <summary class="opm-ls-alerts-hd">
+                <b>تنبيهات الدمج والمكررات (<span id="opmLsAlertTotal">0</span>)</b>
+              </summary>
+              <div id="opmLsAlertList" class="opm-ls-alist"></div>
+              ${pager("Alerts")}
+            </details>
+
+            <div class="opm-ls-card" style="padding:0;overflow:hidden">
+              <div class="opm-ls-tbl-bar">
+                <div class="opm-ls-tabs">
+                  <button type="button" data-ls-v="merged" class="opm-ls-pill is-active" aria-pressed="true">المجمع بالشروط (<span id="opmLsTMerged">0</span>)</button>
+                  <button type="button" data-ls-v="orig" class="opm-ls-pill" aria-pressed="false">الأصلية (<span id="opmLsTOrig">0</span>)</button>
+                  <button type="button" data-ls-v="borg" class="opm-ls-pill" aria-pressed="false">البرج (<span id="opmLsTBorg">0</span>)</button>
+                  <button type="button" data-ls-v="mokh" class="opm-ls-pill" aria-pressed="false">المختبر (<span id="opmLsTMokh">0</span>)</button>
+                </div>
+                <input id="opmLsQBox" type="search" class="opm-ls-search" aria-label="البحث في المعاينة" placeholder="الاسم أو الساب أو أي قيمة">
+              </div>
+              <div class="opm-ls-tbl-wrap">
+                <table class="opm-ls-tbl" data-person-schema="manual" data-lab-review="1" data-ux-table="1"><thead id="opmLsTHead"></thead><tbody id="opmLsTBody"></tbody></table>
+                <div id="opmLsTEmpty" class="opm-ls-empty" hidden>لا توجد صفوف هنا.</div>
+              </div>
+              ${pager("Results")}
+            </div>
+`;
+  host.replaceChildren(panel);
+  const results=host.closest("#labResults27"),exports=results?.querySelector(":scope > .opm-ls-exp-grid"),kpis=panel.querySelector(".opm-ls-kpis");if(exports&&kpis){const label=document.createElement("h4");label.textContent="ملخص التحاليل المطابقة للشروط";summary.append(label,kpis);exports.before(summary);}
+    byId("opmLsResultsPrev").onclick = () => {
+      resultPage--;
+      void paintTable();
+    };
+    byId("opmLsResultsNext").onclick = () => {
+      resultPage++;
+      void paintTable();
+    };
+    byId("opmLsAlertsPrev").onclick = () => {
+      alertPage--;
+      paintAlerts();
+    };
+    byId("opmLsAlertsNext").onclick = () => {
+      alertPage++;
+      paintAlerts();
+    };
+    byId("opmLsAlertsBox").ontoggle = () => {
+      if (byId("opmLsAlertsBox").open) paintAlerts();
+    };
+
+  byId("opmLsAdvBtn").onclick=e=>{
+    const map=byId("opmLsAdvBox");map.hidden=!map.hidden;
+    e.currentTarget.setAttribute("aria-expanded",String(!map.hidden));
+    if(!map.hidden&&!map.querySelector("select"))paintColumnMap();
+  };
+  byId("opmLsApplyMapBtn").onclick=()=>{
+    if(valid())remap(Object.fromEntries(Array.from(panel.querySelectorAll("select"),s=>[s.dataset.lab+"|"+s.dataset.o,s.value])));
+  };
+  for(const b of panel.querySelectorAll("[data-ls-force]"))b.onclick=()=>{
+    state.forceLab=b.dataset.lsForce;
+    panel.querySelectorAll("[data-ls-force]").forEach(n=>{n.classList.toggle("is-active",n===b);n.setAttribute("aria-pressed",String(n===b));});
+    if(state.view==="merged")void paintTable();
+  };
+  for(const b of panel.querySelectorAll("[data-ls-v]"))b.onclick=()=>{chooseView(b.dataset.lsV);void paintTable();};
+  byId("opmLsQBox").oninput=e=>{
+    state.q=e.target.value;resultPage=0;++searchTurn;clearTimeout(searchTimer);searchTimer=setTimeout(paintTable,140);
+  };
+  chooseView(state.labMerged.length?"merged":"orig");paintDiagnostics();$();
+  return {get forceLab(){return state.forceLab;},dispose(){disposed=true;clearTimeout(searchTimer);summary.remove();panel.remove();}};
+}
+window.OPM27V20Collector=Object.freeze({createCollector,columns:uploadColumns.slice(),mountReview});
+})();

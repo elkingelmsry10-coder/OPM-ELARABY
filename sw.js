@@ -1,62 +1,72 @@
 // Public application shell only. API replies, sheet data and session state never enter this cache.
-const OPM_SHELL_REVISION = "7ced461338be15e6";
+const OPM_SHELL_REVISION = "e111763217cca4a5";
 const OPM_STARTUP_ASSETS = [
   "assets/cairo-arabic.woff2?v=748022f50c42",
   "assets/cairo-latin-ext.woff2?v=da6ada83c3a8",
   "assets/cairo-latin.woff2?v=82c13cbd1352",
   "assets/exceljs-browser.js?v=7e49da68588e",
+  "assets/opm-2027-config.js?v=1aad87226e02",
+  "assets/opm-2027-rules.js?v=5c9d6d25ad65",
+  "assets/opm-2027.css?v=8cc1dc363245",
+  "assets/opm-2027.js?v=e83fb388e974",
   "assets/opm-39e9b8cfb18c.webp?v=39e9b8cfb18c",
   "assets/opm-5ecf1d8a2df9.avif?v=332217e4bb9d",
   "assets/opm-97612e96e519.webp?v=97612e96e519",
-  "assets/opm-booking-region.js?v=492700211e1f",
-  "assets/opm-chat.js?v=aa637be53f58",
-  "assets/opm-daily-model.js?v=3d76293d6afa",
-  "assets/opm-daily.css?v=e9b1ae5247e3",
-  "assets/opm-daily.js?v=3b6337576fbe",
+  "assets/opm-annual-review.js?v=168e89dd084e",
+  "assets/opm-chat.js?v=9f733a22a2de",
+  "assets/opm-collector-27.css?v=2a77b007058d",
+  "assets/opm-collector-27.js?v=902a71c60ceb",
+  "assets/opm-daily-model.js?v=2bd921fcd0c2",
+  "assets/opm-daily.css?v=c3f4ee21d76f",
+  "assets/opm-daily.js?v=38d0580acf0c",
   "assets/opm-journey-charts.css?v=20256b2025ac",
   "assets/opm-journey-charts.js?v=c43ca3b18507",
   "assets/opm-journey-executive.css?v=1e7aa9837559",
   "assets/opm-journey-executive.js?v=22bb64ef5b12",
   "assets/opm-journey-v32.js?v=2b556b4962fa",
-  "assets/opm-js-bundle-02-v71.js?v=b53fd7f312dc",
+  "assets/opm-js-bundle-02-v71.js?v=ee8f2f6df36c",
   "assets/opm-js-bundle-05-v71.js?v=b5afb3c9f844",
-  "assets/opm-lab-sheets.js?v=f60dfa4aeef3",
-  "assets/opm-lab-ui.css?v=5ccbffd9d3b4",
-  "assets/opm-portal.css?v=0162df41565f",
-  "assets/opm-quesna-clinics.js?v=c6e7384b5368",
+  "assets/opm-lab-sheets.js?v=9310376aa52d",
+  "assets/opm-nursing-rules.js?v=e0f85e7dc3f8",
+  "assets/opm-portal.css?v=cf14c6bbf2af",
+  "assets/opm-quesna-clinics.js?v=76303ad5ff02",
   "assets/opm-quran.js?v=c0d43f89ab1d",
-  "assets/opm-rewind.js?v=765c94f2b1f7",
-  "assets/opm-startup-01.js?v=08f6413c0354",
-  "assets/opm-startup-02.js?v=a0217d6a9c04",
-  "assets/opm-startup-03.js?v=f5c99e19f903",
-  "assets/opm-startup-04.js?v=d5a6aa0c5cf5",
-  "assets/opm-startup-05.js?v=be6f1f226165",
-  "assets/opm-startup-06.js?v=3e64c179e7d8",
-  "assets/opm-survey-detailed.js?v=56cad05332e0",
-  "assets/opm-target-engine.js?v=9810862eac9f",
-  "assets/opm-targets.js?v=3fa9ee0ef50f",
+  "assets/opm-rewind.js?v=ffb539335c38",
+  "assets/opm-startup-01.js?v=f58491257943",
+  "assets/opm-startup-02.js?v=71bbfb706664",
+  "assets/opm-startup-03.js?v=5bc8c0d681a0",
+  "assets/opm-startup-04.js?v=156531547cb7",
+  "assets/opm-startup-05.js?v=f3f353906097",
+  "assets/opm-startup-06.js?v=cea3cfd94730",
+  "assets/opm-survey-detailed.js?v=16f21cfa945d",
+  "assets/opm-taqreeri-qr.js?v=59153100471e",
+  "assets/opm-target-engine.js?v=d9820af6e7b5",
+  "assets/opm-targets.js?v=bb3d6309ff7f",
   "assets/sheetjs-reader.js?v=3d028df93ea5"
 ];
 const OPM_CORE_ASSETS = [
-  "assets/opm-rewind.js?v=765c94f2b1f7",
-  "assets/opm-target-engine.js?v=9810862eac9f",
-  "assets/opm-targets.js?v=3fa9ee0ef50f",
+  "assets/opm-daily.css?v=c3f4ee21d76f",
+  "assets/opm-daily-model.js?v=2bd921fcd0c2",
+  "assets/opm-target-engine.js?v=d9820af6e7b5",
+  "assets/opm-rewind.js?v=ffb539335c38",
+  "assets/opm-targets.js?v=bb3d6309ff7f",
+  "assets/opm-annual-review.js?v=168e89dd084e",
+  "assets/opm-daily.js?v=38d0580acf0c",
 
-  "assets/opm-lab-sheets.js?v=f60dfa4aeef3",
-  "assets/opm-daily.css?v=e9b1ae5247e3",
-  "assets/opm-lab-ui.css?v=5ccbffd9d3b4",
-  "assets/opm-daily.js?v=3b6337576fbe",
-  "assets/opm-daily-model.js?v=3d76293d6afa",
-  "assets/opm-booking-region.js?v=492700211e1f",
-  "assets/opm-portal.css?v=0162df41565f",
-  "assets/opm-startup-01.js?v=08f6413c0354",
-  "assets/opm-js-bundle-02-v71.js?v=b53fd7f312dc",
-  "assets/opm-startup-02.js?v=a0217d6a9c04",
+  "assets/opm-portal.css?v=cf14c6bbf2af",
+  "assets/opm-startup-01.js?v=f58491257943",
+  "assets/opm-js-bundle-02-v71.js?v=ee8f2f6df36c",
+  "assets/opm-startup-02.js?v=71bbfb706664",
   "assets/opm-js-bundle-05-v71.js?v=b5afb3c9f844",
-  "assets/opm-startup-03.js?v=f5c99e19f903",
-  "assets/opm-startup-04.js?v=d5a6aa0c5cf5",
-  "assets/opm-startup-05.js?v=be6f1f226165",
-  "assets/opm-startup-06.js?v=3e64c179e7d8"
+  "assets/opm-startup-03.js?v=5bc8c0d681a0",
+  "assets/opm-startup-04.js?v=156531547cb7",
+  "assets/opm-startup-05.js?v=f3f353906097",
+  "assets/opm-startup-06.js?v=cea3cfd94730",
+  "assets/opm-2027-config.js?v=1aad87226e02",
+  "assets/opm-2027-rules.js?v=5c9d6d25ad65",
+  "assets/opm-nursing-rules.js?v=e0f85e7dc3f8",
+  "assets/opm-2027.css?v=8cc1dc363245",
+  "assets/opm-2027.js?v=e83fb388e974"
 ];
 const root = new URL("./", self.registration.scope);
 const home = new URL("index.html", root).href;
@@ -67,8 +77,14 @@ const assetDirectory = new URL("assets/", root).pathname;
 let previousCache;
 async function olderCache() {
   if (!previousCache) {
-    previousCache = caches.keys().then(names=>names.filter(name=>name.startsWith(prefix)&&name!==cacheName).at(-1))
-      .then(name=>name?caches.open(name):null).catch(()=>null);
+    previousCache = (async () => {
+      const names = (await caches.keys()).filter(name=>name.startsWith(prefix) && name!==cacheName);
+      for (const name of names.reverse()) {
+        const candidate = await caches.open(name);
+        if (await candidate.match(home)) return candidate;
+      }
+      return null;
+    })().catch(()=>null);
   }
   return previousCache;
 }
@@ -119,7 +135,7 @@ async function cacheRelease(cache) {
   });
   const old=await olderCache();
   for (let start=0; start<OPM_CORE_ASSETS.length; start+=5) {
-    await Promise.all(OPM_CORE_ASSETS.slice(start,start+5).map(async path => {
+    const group = await Promise.allSettled(OPM_CORE_ASSETS.slice(start,start+5).map(async path => {
       const current = new URL(path, root);
       if (await cache.match(current.href)) return;
       const existing=await old?.match(current.href).catch(()=>null);
@@ -132,6 +148,8 @@ async function cacheRelease(cache) {
         await cache.put(url.href,response);
       });
     }));
+    const failed = group.find(item=>item.status==="rejected");
+    if (failed) throw failed.reason;
   }
   // Publish the shell only after the files needed to open it have been saved.
   await cache.put(home,page);
@@ -140,16 +158,27 @@ async function cacheRelease(cache) {
 self.addEventListener("install",event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(cacheName);
-    await cacheRelease(cache);
+    try {
+      await cacheRelease(cache);
+    } catch (error) {
+      // Keep the active shell intact. Only discard this revision if it never published its home.
+      if (!await cache.match(home)) await caches.delete(cacheName);
+      throw error;
+    }
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener("activate",event=>{
   event.waitUntil((async()=>{
-    const names=await caches.keys();
-    const earlier=names.filter(name=>name.startsWith(prefix)&&name!==cacheName);
-    await Promise.all(earlier.slice(0,-1).map(name=>caches.delete(name)));
+    const earlier=(await caches.keys()).filter(name=>name.startsWith(prefix) && name!==cacheName);
+    let keptPrevious = false;
+    for (const name of earlier.reverse()) {
+      const cache = await caches.open(name);
+      if (!keptPrevious && await cache.match(home)) keptPrevious = true;
+      else await caches.delete(name);
+    }
+    previousCache = undefined;
     await self.clients.claim();
   })());
 });
