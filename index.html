@@ -88,11 +88,30 @@ html[data-theme="dark"] #opmSessionRestore{--restore-bg:#0a141c;--restore-surfac
 #el-auth-overlay #tq-code{flex:none;border:1px solid #dceae9;border-radius:8px;background:white;display:block;width:137px;height:137px;box-sizing:border-box;image-rendering:pixelated}
 @media(max-width:520px){#el-auth-overlay .tq-app{flex-wrap:wrap}#el-auth-overlay #tq-code{margin-inline:auto}#el-auth-overlay .tq-info{min-width:min(200px,100%)}}
 @media(min-width:901px) and (max-height:810px){#el-auth-overlay .entry-form-side{padding-block:3vh}#el-auth-overlay .entry-form-panel .entry-brand,#el-auth-overlay .entry-welcome{margin-bottom:19px}#el-auth-overlay .entry-welcome::before{margin-bottom:10px}}
-</style><meta name="viewport" content="width=device-width,initial-scale=1"><meta content="2027-v14" name="opm-build"><meta content="no-referrer" name="referrer"><link rel="preload" as="style" href="assets/opm-portal.css?v=cf14c6bbf2af"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-03.js?v=5bc8c0d681a0"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-04.js?v=156531547cb7"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-05.js?v=f3f353906097"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-06.js?v=cea3cfd94730"><link rel="preload" as="font" type="font/woff2" href="assets/cairo-arabic.woff2?v=748022f50c42" crossorigin><link rel="preload" as="font" type="font/woff2" href="assets/cairo-latin.woff2?v=82c13cbd1352" crossorigin><meta name="opm-release" content="2027-v14"><meta name="opm-shell-revision" content="8547e6c2986fd32a"><title>OPM | ELARABY</title><link href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23103d45%22%2F%3E%3Cpath%20d%3D%22M16%205l9%204v8c0%205-9%2010-9%2010S7%2022%207%2017V9z%22%20fill%3D%22none%22%20stroke%3D%22%238ae1c6%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2015h3l2-4%203%209%202-5h3%22%20fill%3D%22none%22%20stroke%3D%22%23eef8ed%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" rel="icon" type="image/svg+xml"><meta content="#0B2236" id="themeColorMeta" name="theme-color"><meta content="OH-DS-1.0-20261007" name="dashboard-build"><link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin><script>
+</style><meta name="viewport" content="width=device-width,initial-scale=1"><meta content="2027-v14" name="opm-build"><meta content="no-referrer" name="referrer"><link rel="preload" as="style" href="assets/opm-portal.css?v=cf14c6bbf2af"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-03.js?v=5bc8c0d681a0"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-04.js?v=156531547cb7"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-05.js?v=47bd6d9d894a"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-06.js?v=cea3cfd94730"><link rel="preload" as="font" type="font/woff2" href="assets/cairo-arabic.woff2?v=748022f50c42" crossorigin><link rel="preload" as="font" type="font/woff2" href="assets/cairo-latin.woff2?v=82c13cbd1352" crossorigin><meta name="opm-release" content="2027-v14"><meta name="opm-shell-revision" content="0a5cfc1a3b177bd5"><meta name="opm-shell-build" content="1798838826862"><title>OPM | ELARABY</title><link href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23103d45%22%2F%3E%3Cpath%20d%3D%22M16%205l9%204v8c0%205-9%2010-9%2010S7%2022%207%2017V9z%22%20fill%3D%22none%22%20stroke%3D%22%238ae1c6%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2015h3l2-4%203%209%202-5h3%22%20fill%3D%22none%22%20stroke%3D%22%23eef8ed%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" rel="icon" type="image/svg+xml"><meta content="#0B2236" id="themeColorMeta" name="theme-color"><meta content="OH-DS-1.0-20261007" name="dashboard-build"><link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin><script>
 if("serviceWorker" in navigator && window.isSecureContext){
-  const registerShell = () => navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
-  if (navigator.serviceWorker.controller) registerShell();
-  else window.addEventListener("load", registerShell, {once:true});
+  const registerShell = () => navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
+  let lastUpdate=Date.now();
+  registerShell();
+  // Recheck after re-opening an existing tab, including browser back/forward cache.
+  const checkUpdate=()=>{if(document.visibilityState==="visible"&&Date.now()-lastUpdate>60000){lastUpdate=Date.now();registerShell();}};
+  document.addEventListener("visibilitychange",checkUpdate);
+  window.addEventListener("pageshow",checkUpdate);
+  navigator.serviceWorker.addEventListener("message",event=>{
+    const next=event.data, current=document.querySelector('meta[name="opm-shell-revision"]')?.content;
+    if(next?.type!=="OPM_RELEASE_UPDATED"||next.revision===current)return;
+    // Never interrupt a report or an upload in an already open dashboard.
+    const locked=document.documentElement.classList.contains("el-auth-locked");
+    const typed=[...document.querySelectorAll('#el-auth-overlay input')].some(x=>x.value);
+    if(locked&&!typed&&sessionStorage.getItem("opm:release-reload")!==next.revision){
+      sessionStorage.setItem("opm:release-reload",next.revision);location.reload();return;
+    }
+    if(document.getElementById("opmReleaseNotice"))return;
+    const banner=document.createElement("button");banner.id="opmReleaseNotice";
+    banner.type="button";banner.textContent="نسخة جديدة متاحة • اضغط للتحديث بعد إكمال عملك";
+    banner.style.cssText="position:fixed;bottom:12px;left:12px;z-index:2147483647;padding:10px 16px;border:0;border-radius:10px;background:#08716f;color:#fff;font:600 14px Arial;box-shadow:0 4px 20px #0003";
+    banner.addEventListener("click",()=>location.reload());(document.body||document.documentElement).appendChild(banner);
+  });
 }
 </script><link rel="stylesheet" href="assets/opm-collector-27.css?v=2a77b007058d">
 </head><body><section id="opmSessionRestore" aria-label="تحميل البوابة">
@@ -499,19 +518,18 @@ function F(role,user,name,restored,route){
     status.textContent=restored?"جارٍ فتح الصفحة…":"جارٍ تجهيز الصفحة…";
     clearTimeout(openingTimeout27);
     openingTimeout27=setTimeout(()=>{
-      if(generation===sessionGeneration)status.textContent="يستغرق تجهيز الصفحة وقتًا أطول. يمكنك إعادة تحميلها لاستعادة جلستك.";
+      if(generation===sessionGeneration){status.textContent="يستغرق تجهيز الصفحة وقتًا أطول. يمكنك إعادة تحميلها لاستعادة جلستك.";actions.hidden=false;actions.firstElementChild.onclick=()=>location.reload();actions.lastElementChild.onclick=()=>B(undefined,true);}
     },8000);
-    Promise.all([primaryReady27,prepareStyles().then(()=>trace27("styles"))]).then(()=>{
+    Promise.all([primaryReady27(),prepareStyles().then(()=>trace27("styles"))]).then(()=>{
       if(generation!==sessionGeneration||l!==role)return;
       if(j())return;
       clearTimeout(openingTimeout27);
       // Select only through the primary router. It maps qc to tests and
       // enforces journey/region restrictions even on a restored session.
-      if(window.__opmPrimaryReady27){
-        if(role!=="qc")window.applyDashboardRegion?.();
-        window.openDashboardTab("overview");
-        if(document.body.dataset.activeTab!==(role==="qc"?"tests":"overview"))throw Error("route");
-      }
+      if(typeof window.openDashboardTab!=="function")throw Error("router_unavailable");
+      if(role!=="qc")window.applyDashboardRegion?.();
+      window.openDashboardTab("overview");
+      if(document.body.dataset.activeTab!==(role==="qc"?"tests":"overview"))throw Error("route");
       if(generation!==sessionGeneration||l!==role||j())return;
       for(const [node,previous] of v)node.inert=previous;
       v.clear();account.remove();G();
@@ -540,7 +558,7 @@ function F(role,user,name,restored,route){
       clearTimeout(openingTimeout27);
       status.textContent="تعذّر تحميل الصفحة. يمكنك إعادة المحاولة.";
       actions.hidden=false;
-      actions.firstElementChild.onclick=openDashboard;
+      actions.firstElementChild.onclick=()=>location.reload();
       actions.lastElementChild.onclick=()=>B(undefined,true);
     });
   }
@@ -553,12 +571,21 @@ document.addEventListener("dashboardTabChanged", () => {
 window.addEventListener("online", () => refreshHeartbeat(true));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshHeartbeat(); });
 window.__opmAuthToken=()=>m,window.__opmAuthSid=()=>b,window.__opmAuthUser=()=>p,window.__opmAuthPending=null;const dashboardReady=document.readyState==="complete"?Promise.resolve():new Promise(resolve=>document.addEventListener("DOMContentLoaded",resolve,{once:true}));dashboardReady.then(()=>trace27("dom"));
-const primaryReady27=window.__opmPrimaryReady27 ? Promise.resolve() :
-  new Promise(resolve=>{
-    const ready=()=>{document.removeEventListener("opmPrimaryReady27",ready);resolve();};
+function primaryReady27(){
+  if(typeof window.openDashboardTab==="function"&&window.__opmPrimaryReady27)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    let settled=false;
+    const cleanup=()=>{clearTimeout(timer);document.removeEventListener("opmPrimaryReady27",ready);};
+    const ready=()=>{
+      if(settled||typeof window.openDashboardTab!=="function")return;
+      settled=true;cleanup();resolve();
+    };
+    const timer=setTimeout(()=>{if(settled)return;settled=true;cleanup();reject(Error("primary router unavailable"));},15000);
     document.addEventListener("opmPrimaryReady27",ready);
-    dashboardReady.then(ready); // compatibility when the optional marker is absent
+    dashboardReady.then(ready);
+    if(window.__opmPrimaryReady27)ready();
   });
+}
 let J=null,K=null,Q=null,W=0,V=!1,$=!1,X="online",Z=null,ee="";function te(e){return String(null==e?"":e).replace(/[&<>"']/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[e]);}function oe(e,t){if(!Q)return;const o=Q.querySelector(".opm-pres-body");if(!o)return;const n=o.querySelector(".opm-pres-toast");n&&n.remove();const a=document.createElement("div");a.className="opm-pres-toast"+(t?" err":""),a.textContent=e,o.prepend(a),setTimeout(()=>{a.isConnected&&a.remove();},3500);}let allowNurseManagement=false;function ne(e){if(!Q||"users"!==X)return;const t=Q.querySelector(".opm-pres-body");e.length?t.innerHTML=e.map(e=>{if(e.personal)return '<div class="opm-pres-row"><div class="opm-pres-left"><span class="opm-pres-nm">'+te(e.name)+'</span><span class="opm-pres-tm">'+te(e.user)+(e.role==='quesna'?' · مسؤول تجميع المعمل ':' · تمريض ')+te(e.region)+(e.disabled?' · موقوف':'')+'</span></div></div>';const t=e.disabled?"opm-pres-dot off":"opm-pres-dot",o=e.disabled?"موقوف":e.user,n=e.isAdmin?"":'<button type="button" class="'+(e.disabled?"opm-pres-mini ok":"opm-pres-kick")+'" data-toggle-user="'+te(e.user)+'" data-next-disabled="'+(e.disabled?"0":"1")+'">'+(e.disabled?"تفعيل":"إيقاف")+"</button>",a=ee===e.user?'<div class="opm-pres-edit"><div class="opm-pres-edit-row"><input type="text" class="opm-pres-in" data-edit-username value="'+te(e.user)+'" placeholder="اسم المستخدم"></div><div class="opm-pres-edit-row"><input type="password" class="opm-pres-in" data-edit-pass placeholder="كلمة مرور جديدة (اختياري)" autocomplete="new-password"><button type="button" class="opm-pres-mini ok" data-save-user="'+te(e.user)+'">حفظ</button><button type="button" class="opm-pres-mini" data-cancel-edit>✕</button></div></div>':"";return'<div class="opm-pres-row"><div class="opm-pres-left"><span class="'+t+'"></span><span class="opm-pres-nm">'+te(e.name)+'</span><span class="opm-pres-tm">'+te(o)+'</span></div><div class="opm-pres-acts"><button type="button" class="opm-pres-mini" data-edit-user="'+te(e.user)+'">تعديل</button>'+n+"</div></div>"+a;}).join(""):t.innerHTML='<div class="opm-pres-msg">لا توجد حسابات.</div>';if(allowNurseManagement&&l==="admin"&&m)window.OPMNurseAdmin27?.(t,()=>ae(true));}
 function ae(force){
   if(!activeAdmin()||!V||X!=="users")return;
@@ -858,7 +885,7 @@ restore();}();}();
 <link rel="stylesheet" href="assets/opm-2027.css?v=8cc1dc363245">
 <script src="assets/opm-2027-rules.js?v=5c9d6d25ad65" defer></script>
 <script src="assets/opm-nursing-rules.js?v=e0f85e7dc3f8" defer></script>
-<script src="assets/opm-2027.js?v=7d3b0eaaef31" defer></script>
+<script src="assets/opm-2027.js?v=baaa7efa5ffc" defer></script>
 <script src="assets/opm-startup-01.js?v=f58491257943" defer></script>
 <style id="opm-v156-initial-data-css">html.opm-initial-data-pending #uiDataNotice{display:none!important}</style>
 
@@ -1014,7 +1041,7 @@ restore();}();}();
 
 
 
-<script src="assets/opm-startup-05.js?v=f3f353906097" defer></script>
+<script src="assets/opm-startup-05.js?v=47bd6d9d894a" defer></script>
 
 
 
