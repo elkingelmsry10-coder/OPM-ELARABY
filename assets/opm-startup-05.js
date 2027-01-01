@@ -180,104 +180,14 @@ try {
       m = !0,
       y = !1;
     const b = () => "dailyLab" === document.body.dataset.activeTab && "chronic" !== document.body.dataset.activeInitiative;
-    function w() {
-      return (
-        s ||
-        (s = new Promise((e, t) => {
-          let o,
-            a = !1;
-          const r = setTimeout(() => n(new Error("storage timeout")), 6e3);
-          function n(o, n) {
-            a ? n?.close() : ((a = !0), clearTimeout(r), o ? t(o) : e(n));
-          }
-          try {
-            ((o = indexedDB.open("health-moh-cache", 1)),
-              (o.onupgradeneeded = () => {
-                o.result.objectStoreNames.contains("snapshots") || o.result.createObjectStore("snapshots");
-              }),
-              (o.onsuccess = () => n(null, o.result)),
-              (o.onerror = () => n(o.error || new Error("storage unavailable"))),
-              (o.onblocked = () => n(new Error("storage blocked"))));
-          } catch (e) {
-            n(e);
-          }
-        }).catch((e) => {
-          throw ((s = null), e);
-        }))
-      );
-    }
-    // Persist only the legacy 2026 pair in its authenticated owner's cache.
-    // Annual comparison packets and unsigned keys must not cross accounts.
     async function h() {
-      const owner=window.opmClinicalScope27();
-      if(!owner || window.__labYearFeed?.active)return;
-      try {
-        const e = await w();
-        if(owner!==window.opmClinicalScope27() || window.__labYearFeed?.active)return;
-        const
-          t = {
-            schema: 4,
-            hash: o.hash,
-            rejected: o.rejected,
-            savedAt: o.syncedAt.getTime(),
-            rows: o.rows,
-            latestFitByNid: o.latestFitByNid,
-            latestPsaByNid: o.latestPsaByNid,
-            fitHistoryByNid: o.fitHistoryByNid,
-            psaHistoryByNid: o.psaHistoryByNid,
-          };
-        (await new Promise((o, r) => {
-          const n = e.transaction("snapshots", "readwrite");
-          (n.objectStore("snapshots").put(t, [a,owner]),
-            (n.oncomplete = o),
-            (n.onerror = () => r(n.error)),
-            (n.onabort = () => r(n.error)));
-        }),
-          (c = !1));
-      } catch (e) {
-        c = !0;
-      }
+      c = false;
       G();
     }
     function f() {
-      const owner=window.opmClinicalScope27();
-      if(!owner || window.__labYearFeed?.active)return Promise.resolve(false);
-      return (
-        n ||
-        (n = (async function () {
-          try {
-            const e = await w(),
-              t = await new Promise((t, o) => {
-                const r = e.transaction("snapshots").objectStore("snapshots").get([a,owner]);
-                ((r.onsuccess = () => t(r.result)), (r.onerror = () => o(r.error)));
-              });
-            owner===window.opmClinicalScope27() && !window.__labYearFeed?.active &&
-              t && 4 === t.schema &&
-              Array.isArray(t.rows) &&
-              Number.isFinite(t.savedAt) &&
-              ((o.rows = t.rows.filter(
-                (e) => e && "string" == typeof e.execDate && e.execDate >= "2026-01-01" && e.execDate <= "2026-12-31",
-              )),
-              (o.latestFitByNid = t.latestFitByNid && "object" == typeof t.latestFitByNid ? t.latestFitByNid : {}),
-              (o.latestPsaByNid = t.latestPsaByNid && "object" == typeof t.latestPsaByNid ? t.latestPsaByNid : {}),
-              (o.fitHistoryByNid = t.fitHistoryByNid && "object" == typeof t.fitHistoryByNid ? t.fitHistoryByNid : {}),
-              (o.psaHistoryByNid = t.psaHistoryByNid && "object" == typeof t.psaHistoryByNid ? t.psaHistoryByNid : {}),
-              (o.rejected = Number(t.rejected || 0)),
-              (o.syncedAt = new Date(t.savedAt)),
-              (o.hash = t.hash || ""),
-              (o.loaded = !0),
-              (o.cached = !0),
-              l++,
-              V(),
-              o.rows.length !== t.rows.length && h(),
-              document.dispatchEvent(new CustomEvent("mohLabUpdated", { detail: { count: o.rows.length, cached: !0 } })));
-          } catch (e) {
-            c = !0;
-          } finally {
-            ((r = !0), o.loaded && window.__labLedger?.setLab(o.rows));
-          }
-        })())
-      );
+      r = true;
+      if (o.loaded) window.__labLedger?.setLab(o.rows);
+      return Promise.resolve(o.loaded);
     }
     async function g() {
       if(window.__labYearFeed?.active){if(b()&&!window.__labYearFeed.pending)Q();return;}
@@ -2482,7 +2392,10 @@ try {
     function U(e, t) {
       ((k.sources = window.__CHECKUP_EXECUTION_STATE__ = e), document.dispatchEvent(new CustomEvent(t, { detail: e })));
     }
-    let annualEpoch = 0, annualController;
+    let annualEpoch = 0, annualController, annualKey = "";
+    const confirmedAnnual = new Map();
+    window.clearAnnualSnapshots27 = () => confirmedAnnual.clear();
+    window.addEventListener("pagehide", window.clearAnnualSnapshots27);
     function stopAnnualRead(){
       ++annualEpoch;
       annualController?.abort();
@@ -2507,6 +2420,7 @@ try {
       X = "";
       facetCache = null;
       for (const set of Object.values(k.org)) set.clear();
+      annualKey = "";
       U(S(), "checkupSourcesStatus");
       e.replaceChildren();
     }
@@ -2516,29 +2430,52 @@ try {
     }
     async function j(force = false) {
       if (!$() || !window.__opmAuthToken?.()) return k.sources;
-      const year = OPM27.year("annual");
-      if (k.sourcePromise) return k.sourcePromise;
-      if (!force && k.sources.loaded && k.sources.year === year && k.sources.today === d() && !k.sources.error) return k.sources;
-      const run = ++annualEpoch, controller=annualController=new AbortController();
+      const year = OPM27.year("annual"), key = OPM27.scopeKey(year);
+      if (k.sourcePromise && annualKey === key) return k.sourcePromise;
+      if (!force && annualKey === key && k.sources.loaded && k.sources.today === d() && !k.sources.error && !k.sources.cached) return k.sources;
+      if (!force && annualKey === key && Date.now() < k.sourceRetryAfter) return k.sources;
+      if (annualController) stopAnnualRead();
+      const previous = confirmedAnnual.get(key);
+      if (annualKey !== key && previous) U({...previous, cached: true}, "checkupSourcesStatus");
+      annualKey = key;
+      const run = ++annualEpoch, controller = annualController = new AbortController();
+      const current = () => run === annualEpoch && key === OPM27.scopeKey(OPM27.year("annual"));
       k.sources.loading = true;
       _e(0);
       const work = async () => {
         const result = S();
         try {
-          const data = await OPM27.call("annual", { year }, controller.signal);
-          if (run !== annualEpoch || year !== OPM27.year("annual")) return k.sources;
+          const data = await OPM27.call("annual", { year, compact: true }, controller.signal);
+          if (!current()) return k.sources;
+          if (data.year !== year || data.today !== d() || !data.services)
+            throw Error("لم تتأكد سنة أو فترة بيانات الفحوصات.");
           result.year = year;
           result.bookings=data.bookings;result.bookingYears=data.bookingYears;
           result.today = data.today;
           result.blank = data.blank;
           const labels = { initiative: "المبادرة", periodic: "الدوري", hearing: "السمعيات" };
           result.error = (data.issues || []).map((x) => labels[x.type] + " · " + x.reason).join(" | ");
-          result.loaded = true;
+          result.loaded = data.blank === true || q.some(type => Array.isArray(data.services[type]));
+          result.checkedAt = new Date().toISOString();
           for (const type of q) {
             const items = data.services?.[type];
-            if (!Array.isArray(items)) continue;
-            const map = new Map(items),
-              done = items.filter(([, r]) => r.done);
+            if (!Array.isArray(items)) {
+              if (previous?.[type].ready) {
+                result[type] = { ...previous[type], cached: true };
+                result.bookings = {...result.bookings, [type]: previous.bookings?.[type]};
+                result.loaded = true;
+              }
+              if (!result.error) result.error = "لم تكتمل قراءة كل مصادر الفحوصات.";
+              continue;
+            }
+            const map = new Map(items);
+            const fallback = data.coverage?.defaults?.[type];
+            if (fallback === "carry" || fallback === "pending") {
+              if (!Array.isArray(data.coverage.eligible)) throw Error("تغطية الفحوصات غير مكتملة.");
+              const state = Object.freeze({ target: true, done: false, date: "", due: "", state: fallback });
+              for (const sap of data.coverage.eligible) if (!map.has(sap)) map.set(sap, state);
+            }
+            const done = items.filter(([, record]) => record.done);
             if (type === "periodic")
               M(
                 items.flatMap(([sap, row]) => (row.visits || []).map(([date, kind]) => [sap, date, kind])),
@@ -2553,19 +2490,24 @@ try {
               bySap: map,
               ready: true,
               doneUnique: done.length,
-              rows: items.length,
-              targetUnique: items.length,
+              rows: map.size,
+              targetUnique: map.size,
               changedAt: "قراءة " + data.today,
             });
           }
+          if (!result.error && !result.blank && q.every(type => result[type].ready)) {
+            confirmedAnnual.set(key, result);
+            if (confirmedAnnual.size > 2) confirmedAnnual.delete(confirmedAnnual.keys().next().value);
+          }
         } catch (err) {
-          if(run!==annualEpoch || controller.signal.aborted)return k.sources;
+          if (!current() || controller.signal.aborted) return k.sources;
+          if (previous) Object.assign(result, previous, { cached: true });
           result.error = err.message;
           result.year = year;
-          k.sourceRetryAfter = Date.now() + 30000;
         }
-        if (run === annualEpoch) {
+        if (current()) {
           result.loading = false;
+          k.sourceRetryAfter = result.error ? Date.now() + 8000 : 0;
           U(result, "checkupSourcesUpdated");
           _e(0);
         }
@@ -2611,11 +2553,13 @@ try {
         data.raw = statusLabels[data.state];
         data.issues = [];
         data.needed = ["carry", "pending", "due"].includes(data.state);
-        if (data.state === "review") {
-          const kind=reviewKind27(data);
-          data.reviewKind=kind;issueKinds.add(kind);
-          data.raw=kind==="evidence"?"توثيق غير مكتمل":kind==="status"?"موقف يحتاج مراجعة":statusLabels.review;
-          issues.push(label + " · " + (data.reason || "دليل التنفيذ غير مؤكد"));
+        if (data.state === "review" || data.reviewReason) {
+          const kind = reviewKind27(data);
+          data.reviewKind = kind;
+          issueKinds.add(kind);
+          if (data.state === "review")
+            data.raw = kind === "evidence" ? "توثيق غير مكتمل" : kind === "status" ? "موقف يحتاج مراجعة" : statusLabels.review;
+          issues.push(label + " · " + (data.reviewReason || data.reason || "دليل التنفيذ غير مؤكد"));
         }
         return data;
       }
@@ -3141,8 +3085,9 @@ try {
         s = OPM27.blank("annual") || null == o || null == a ? null : (fresh?target:a) ? Math.round((o / (fresh?target:a)) * 1e3) / 10 : 0,
         c = Math.min(100, s ?? 0),
         d = { periodic: "pendingPeriodic", initiative: "pendingInitiative", hearing: "pendingHearing" }[e],
+        serviceKey = e,
         l = (e, t, n) =>
-          `<button type="button" data-ckx-mode="${e}" aria-controls="ckxPeopleTable"\n   aria-pressed="${!k.bookingType && k.mode === e}"${null == n && !OPM27.blank("annual") ? " disabled" : ""}><span>${t}</span><bdi>${se(n)}</bdi></button>`;
+          `<button type="button" class="${e === d ? "ckx-kpi-remaining" : e === serviceKey ? "ckx-kpi-present" : ""}" data-ckx-mode="${e}" aria-controls="ckxPeopleTable"\n   aria-pressed="${!k.bookingType && k.mode === e}"${null == n && !OPM27.blank("annual") ? " disabled" : ""}><span>${t}</span><bdi>${se(n)}</bdi></button>`;
       return `<article class="ckx-service-panel${[d,e,r,defer,e+"Target"].includes(k.mode) && !k.bookingType ? " active" : ""}" data-service="${e}" data-modes="${[e,d,r,defer,e+"Target"].join(" ")}">\n  <header><h3>${t}</h3><strong><bdi>${null == s ? "—" : s.toLocaleString("en-US", { maximumFractionDigits: 1 }) + "%"}</bdi></strong></header>\n  <div class="ckx-service-rate" role="progressbar" aria-label="نسبة تنفيذ ${t}" aria-valuemin="0" aria-valuemax="100"\n   ${null == s ? "" : `aria-valuenow="${c}" aria-valuetext="${s}%"`}><i style="--ckx-rate:${c}%"></i></div>\n  <div class="ckx-service-counts${fresh?" states27":" archive5"}">
    ${fresh ? l(e,"حاضر ومطلوب",i)+l(d,"المتبقي",n)+l(r,"المنفذ",o)+l(defer,"مؤجل",delayed) :
    l(r,"نُفّذ",o)+l(d,"متبقي",n)}
@@ -4009,7 +3954,7 @@ try {
               ]
                 .map(([t, n, i]) => {
                   const o = e[t] || {},
-                    a = e.cached || !!e.error,
+                    a = e.cached || o.cached,
                     s = String(o.changedAt || "—"),
                     c = o.ready ? (a ? "نسخة محفوظة" : "المصدر متاح") : e.loading ? "جارٍ التحديث" : "بانتظار القراءة";
                   return (
@@ -4079,7 +4024,8 @@ try {
     }
     function De() {
       // The regional overview can still be consuming the same annual source.
-      if (k.opened && annualController && document.body.dataset.activeTab!=="regionalDaily")stopAnnualRead();
+      // Allow the same scope's in-flight read to finish for the regional view.
+      // Scope changes and session close cancel it explicitly.
       k.opened &&
         (V++,
         e.removeAttribute("aria-busy"),

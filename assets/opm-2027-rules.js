@@ -158,45 +158,55 @@
     if(date && year!==Number(date.slice(0,4)))conflict=true;
     return {type,key,year,date,conflict,sap:sap(row.sap||row.SAP),nid:id(row.nid||row.nationalId)};
   }
-  function match(req,events) {
-    const review={state:"review",closed:false}, open={state:"open",closed:false};
-    if(!req.year || !req.key || req.conflict || !(req.sap || req.nid))return review;
-    let uncertain=false, hit=null, result=null;
-    for(const e of events){
-      if(e.type!==req.type)continue;
-      if(e.registered!==true){
-        if(e.conflict && (req.key===e.key||(!e.key&&sameOwner(req,e))))return review;
+  function match(req, events) {
+    const review = {state:"review", closed:false};
+    if (!req.year || req.conflict || !(req.sap || req.nid)) return review;
+    let uncertain = false, first = "", result = "", disposition = "";
+    for (const event of events) {
+      if (event.type !== req.type || !sameOwner(req, event)) continue;
+      const key = validKey(event.key);
+      if (req.key && key && req.key !== key) continue;
+      const when = orderDay(event.date), reported = orderDay(event.resultDate);
+      const requested = orderDay(event.requestDate);
+      const explicit = Number(event.requestYear || isoYear(requested));
+      const eventYear = isoYear(when);
+      if (event.conflict || !when || (event.year && Number(event.year) !== eventYear) ||
+          (event.requestDate && !requested) || (requested && requested > when) ||
+          (requested && explicit !== isoYear(requested))) {
+        uncertain = true;
         continue;
       }
-      const key=validKey(e.key);
-      if(key && key!==req.key)continue;
-      const when=e.date ? orderDay(e.date) : "";
-      const y=Number(e.year || isoYear(when));
-      if(e.date && !when || !y || when && y!==isoYear(when)) {uncertain=true;continue;}
-      if(y<req.year || when && req.date && when<req.date)continue;
-      if(!key){
-        if((req.sap && sap(e.sap)===req.sap || req.nid && id(e.nid)===req.nid))uncertain=true;
+      if (eventYear < req.year || (req.date && when < req.date)) continue;
+      if ((explicit && explicit !== req.year) || (requested && req.date && requested !== req.date)) continue;
+      const exactOrder = !!req.key && req.key === key;
+      const exactDate = !!req.date && !req.sameDayReuse && (requested === req.date || when === req.date);
+      // A dated visit with neither shared order ID nor exact request date
+      // cannot identify which of a worker's open orders it belongs to.
+      if (!exactOrder && !exactDate) {
+        if (event.registered || event.disposition) uncertain = true;
         continue;
       }
-      if(e.conflict || !sameOwner(req,e))return review;
-      if(e.requestDate && (!orderDay(e.requestDate) || (when && orderDay(e.requestDate)>when) ||
-         e.requestYear && isoYear(orderDay(e.requestDate))!==Number(e.requestYear)))return review;
-      const explicit=Number(e.requestYear || isoYear(e.requestDate));
-      if(explicit && explicit!==req.year || e.requestDate && req.date && orderDay(e.requestDate)!==req.date){
-        if(!req.reused)uncertain=true;
+      const beforeReuse = req.firstOnly && when < req.nextOrder;
+      if (req.reused && !beforeReuse && !(requested && requested === req.date ||
+          explicit === req.year && !req.sameYearReuse)) {
+        uncertain = true;
         continue;
       }
-      // A registration entirely before the next order can identify the first
-      // occurrence. Never use this shortcut for a later occurrence of the id.
-      const preReuse=req.firstOnly && when && req.nextOrder && when<req.nextOrder;
-      if(req.reused && !preReuse && !(e.requestDate && req.date && orderDay(e.requestDate)===req.date ||
-         explicit===req.year && !req.sameYearReuse)) {uncertain=true;continue;}
-      if(y>req.year && !when && !explicit){uncertain=true;continue;}
-      if(!hit || when && when<hit)hit=when||String(y);
-      if(e.hasResult && e.resultDate && orderDay(e.resultDate)>=when)result=e;
+      if (event.registered === true) {
+        if (!first || when < first) first = when;
+        if (event.hasResult && reported && reported >= when && reported > result) result = reported;
+      } else if (eventYear === req.year || requested === req.date) {
+        const found = event.disposition;
+        if (found === "refused" || found === "not_insured") {
+          if (disposition && disposition !== found) uncertain = true;
+          else disposition = found;
+        }
+      }
     }
-    return hit ? {state:"matched",closed:true,registeredAt:hit,resultDate:result?.resultDate||""}
-      : uncertain ? review : open;
+    if (first) return {state:"matched", closed:true, registeredAt:first, resultDate:result};
+    if (uncertain) return review;
+    if (disposition) return {state:disposition, closed:true};
+    return req.key || req.date ? {state:"open", closed:false} : review;
   }
   let byKey = new Map(),
     loaded = false,
@@ -246,7 +256,18 @@
       list.sort((a,b)=>a.date.localeCompare(b.date));
       if(list[0].date<list[1].date){list[0].firstOnly=true;list[0].nextOrder=list[1].date;}
     }
-    entries=unique.values();
+    entries = [...unique.values()];
+    const byDate = new Map();
+    for (const {req} of entries) {
+      if (!req.date) continue;
+      const others = byDate.get(req.date) || [];
+      if (others.length) {
+        req.sameDayReuse = true;
+        others.forEach(other => { other.sameDayReuse = true; });
+      }
+      others.push(req);
+      byDate.set(req.date, others);
+    }
     }
     const orders=[];
     for(const {req,row} of entries){
@@ -254,10 +275,17 @@
       for(const ix of [req.sap&&"s"+req.sap,req.nid&&"n"+req.nid,req.key&&"k"+req.key])
         if(ix)for(const ev of byKey.get(ix)||[])relevant.add(ev);
       const found=loaded?match(req,relevant):{state:"review"};
-      let status=found.closed ? {state:"registered",code:"order_registered",source:"متابعة تسجيل المعمل",
-        label:"تسجيل الطلب المطابق",closed:true,registeredAt:found.registeredAt,resultDate:found.resultDate} : null;
-      const reason=!status && !req.conflict && legacy(row,req);
-      if(reason && ["ministry_fit","legacy_refused","google_not_insured"].includes(reason.code))status=reason;
+      let status = null;
+      if (found.state === "matched") status = {state:"registered",code:"order_registered",source:"متابعة تسجيل المعمل",
+        label:"تسجيل الطلب المطابق",closed:true,registeredAt:found.registeredAt,resultDate:found.resultDate};
+      if (found.state === "refused") status = {state:"refused",code:"google_refused",closed:true,
+        label:"رفض موثق للتحليل المحدد",source:"متابعة تسجيل المعمل"};
+      if (found.state === "not_insured") status = {state:"not_insured",code:"google_not_insured",closed:true,
+        label:"عدم تغطية موثق للتحليل المحدد",source:"متابعة تسجيل المعمل"};
+      const reason = !status && !req.conflict && req.year && legacy(row, req);
+      if (reason && (reason.code === "ministry_fit" ||
+          (["legacy_refused","google_not_insured"].includes(reason.code) && req.date && orderDay(reason.date) === req.date)))
+        status = reason;
       if(!status){
         const review=found.state==="review";
         status={state:"pending",code:review?"order_review":"order_open",source:"طلب التحليل",

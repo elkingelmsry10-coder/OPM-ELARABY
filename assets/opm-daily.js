@@ -609,7 +609,7 @@
   const setText=(node,text)=>{if(node&&node.textContent!==text)node.textContent=text;};
 
   // The ledger for activity remains independent from the chosen stock date.
-  // Days with no activity can have a genuine 11:00 observation and vice versa.
+  // Days with no activity can have a genuine 10:00 observation and vice versa.
   const balanceNames={lab:"التحاليل",survey:"الاستبيان",periodic:"الكشف الدوري",initiative:"المبادرة"};
   const balances=Object.keys(balanceNames);
   const balanceMessages={
@@ -648,12 +648,15 @@
     if(resetDate)stockDate=stockRange="";
   }
   function checkedStock(packet,date){
-    if(packet?.schema!=="opm-daily4-read-v1"||packet.year!==2027||packet.region!=="all"||
+    const legacy = packet?.schema === "opm-daily4-read-v1";
+    if((!legacy && packet?.schema !== "opm-daily4-read-v2")||packet.year!==2027||packet.region!=="all"||
       packet.day!==date||packet.zone!=="Africa/Cairo"||!Array.isArray(packet.rows)||packet.rows.length>4||
       packet.rows.some(row=>!balances.includes(row?.service)))throw Error("invalid daily response");
     const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000;
-    const time=v=>typeof v==="string"&&/^11:[01]\d:[0-5]\d$/.test(v)&&v<"11:15:00";
-    const off=[5,6].includes(new Date(date+"T00:00:00Z").getUTCDay());
+    const hour = legacy ? "11" : "10";
+    const time = value => typeof value === "string" && /^1[01]:[0-5]\d:[0-5]\d$/.test(value) &&
+      value.slice(0, 2) === hour && value < hour + ":15:00";
+    const off = legacy && [5, 6].includes(new Date(date + "T00:00:00Z").getUTCDay());
     return Object.fromEntries(balances.map(key=>{
       const matches=packet.rows.filter(r=>r.service===key),r=matches[0];
       const invalid=[key,{state:"invalid"}];
@@ -661,7 +664,7 @@
       if(matches.length!==1||off!==(r.state==="off"))return invalid;
       if(["early","pending","off","missing","invalid","missed"].includes(r.state))return [key,{state:r.state}];
       if(r.state!=="confirmed"||!time(r.readAt)||!time(r.savedAt)||r.readAt>r.savedAt||
-        r.late!==(r.savedAt>="11:01:00")||!count(r.total))return invalid;
+        r.late!==(r.savedAt>=hour+":01:00")||!count(r.total))return invalid;
       const known=r.attendance==="known",lab=key==="lab";
       if(key==="survey"?r.attendance!=="na":!known&&r.attendance!=="unavailable")return invalid;
       if(known?(!count(r.present)||r.present>r.total||!time(r.presenceAt)||r.presenceAt>r.readAt):
@@ -671,7 +674,7 @@
         split.fitOnly+split.psaOnly+split.both!==(known?r.present:r.total)||
         split.basis!==(known?"attendance":"total")):split!==undefined)return invalid;
       return [key,{state:"confirmed",total:r.total,present:r.present,attendance:r.attendance,
-        readAt:r.readAt,savedAt:r.savedAt,presenceAt:r.presenceAt,late:r.late,
+        readAt:r.readAt,savedAt:r.savedAt,presenceAt:r.presenceAt,late:r.late,scheduledAt:hour+":00",
         labs:lab?{fitOnly:split.fitOnly,psaOnly:split.psaOnly,both:split.both,basis:split.basis}:null}];
     }));
   }
@@ -762,7 +765,7 @@
       line("إجمالي المستهدف",number(r.total))+(k!=="survey"?line("مستهدف الحضور",number(r.present)):"")+
       (r.labs?line("أساس التقسيم",splitLabel(r.labs))+line("FIT فقط",n(r.labs.fitOnly))+
         line("PSA فقط",n(r.labs.psaOnly))+line("FIT + PSA معًا",n(r.labs.both)):"")+
-      '<p>'+rules[k]+'</p><h3>توقيت القاهرة</h3>'+line("موعد الرصد","11:00")+
+      '<p>'+rules[k]+'</p><h3>توقيت القاهرة</h3>'+line("موعد الرصد",r.scheduledAt || "10:00")+
       (r.presenceAt?line("قراءة الحضور",r.presenceAt):"")+line("اكتمال قراءة الخدمة",r.readAt)+
       line("إرسال الصف للحفظ",r.savedAt)+(r.late?'<p class="dr-reason">تسجيل متأخر. الأرقام تخص وقت القراءة الموضح.</p>':"")+
       '</section>';
@@ -822,7 +825,7 @@
     const note=root.querySelector(".ev-note");
     const date=execDate(readDate(c)),multi=c.from!==c.to;
     const span=multi?"النشاط للفترة "+displayPeriod(c):"النشاط يوم "+execDate(c.to);
-    const scope=whole(c)?"رصيد كل المناطق يوم "+date+" · الموعد 11:00 بتوقيت القاهرة":"رصيد 11:00 متاح عند اختيار كل المناطق فقط";
+    const scope=whole(c)?"رصيد كل المناطق يوم "+date+" · الموعد 10:00 بتوقيت القاهرة":"رصيد 10:00 متاح عند اختيار كل المناطق فقط";
     setText(note.querySelector("[data-scope-title]"),scope);
     setText(note.querySelector("[data-activity-span]"),span+" · "+c.label);
     const refresh=note.querySelector("[data-balance-retry]"),loading=!!stock?.ctrl;
@@ -844,7 +847,7 @@
         <button type="button" data-loadtargets ${historyState.busy ? "disabled" : ""}>استيراد الحضور أو الأرصدة</button>
         ${historyState.canClear ? `<button type="button" data-cleartargets>${historyState.busy ? "إلغاء" : "إزالة الملف"}</button>` : ""}
         <input type="file" multiple hidden id="tgFiles" accept=".xlsx,.xls,.xlsb,.csv"></div>
-        <p>القراءات الإقليمية والملفات المستوردة هنا مستقلة عن رصيد 11:00، ولا تستبدل أيًا من صفوفه. اختر سحبة SAP بعناوينها من Personnel Number حتى TID. لعرض رصيد معتمد أرفق الأرصدة أو قوائم الاستحقاق المؤرخة والتغطية. الأرقام التقديرية تتغير مع بيانات المصدر. للأرصدة المعتمدة اكتب am1 في sourceVersion لتوثيق توقيت الحضور.</p><div class="tg-table"></div></div>
+        <p>القراءات الإقليمية والملفات المستوردة هنا مستقلة عن رصيد 10:00، ولا تستبدل أيًا من صفوفه. اختر سحبة SAP بعناوينها من Personnel Number حتى TID. لعرض رصيد معتمد أرفق الأرصدة أو قوائم الاستحقاق المؤرخة والتغطية. الأرقام التقديرية تتغير مع بيانات المصدر. للأرصدة المعتمدة اكتب am1 في sourceVersion لتوثيق توقيت الحضور.</p><div class="tg-table"></div></div>
       <div class="ev-status" role="status" hidden></div>
       <div class="ev-note" hidden><div role="status"><strong data-scope-title></strong><span data-activity-span></span></div><button type="button" data-balance-retry>تحديث الرصيد</button></div>
       <div class="ev-pages"></div></section>`;
@@ -2480,7 +2483,7 @@
           "المطابق بالمعمل لنفس يوم تسجيل التمريض والمجموعة ونوع التحليل. الفرق هو المطابق ناقص التسجيل ضمن التغطية المشتركة. تُستبعد حالات المعمل فقط.",
         ],
         ["الفترة", c.from, c.to],
-        ["رصيد 11:00",whole(c)?readDate(c)+" · كل المناطق · قراءة واحدة لكل خدمة":"المستهدف الكلي خارج هذا النطاق"],
+        ["رصيد 10:00",whole(c)?readDate(c)+" · كل المناطق · قراءة واحدة لكل خدمة":"المستهدف الكلي خارج هذا النطاق"],
         ["المبادرة","حجز SAP وتسجيل التمريض M رقمان مستقلان. الحجز وحده لا يثبت تقديم الرعاية."],
         ["أشخاص التحاليل","FIT فقط وPSA فقط والاثنان معًا فئات متنافية. عدد العينات مستقل."],
         ...(factsMissing27(c)?[["التغطية","توجد تسجيلات غير محسومة المنطقة. الأعداد المنسوبة فقط ظاهرة والفرق المتأثر محجوب."]]:[]),
