@@ -15,6 +15,9 @@
     lastSession = "",
     eventRead = 0;
   let chronicYears = [2026, 2027], chronicRevision = 0;
+  function scopeKey(year) {
+    return JSON.stringify([auth(), window.__opmAuthUser?.(), role(), tick, R.cairo(), context27(), year]);
+  }
   const year = (k) =>
     k === "lab" ? yearChoice.lab || (+today.slice(0, 4) >= 2027 ? 2027 : 2026) :
       k === "chronic" ? yearChoice.chronic || 2027 : 2027;
@@ -36,7 +39,7 @@
     if (host) host.innerHTML = yearHTML("chronic");
   }
   async function call(task, p = {}, signal) {
-    if (task === "chronic" && !p.region) p = {...p,region:region()};
+    if (["chronic", "annual"].includes(task) && !p.region) p = {...p,region:region()};
     const session = auth(),
       epoch = tick;
     if (!session) throw Error("يلزم تسجيل الدخول إلى البوابة.");
@@ -46,7 +49,7 @@
     if (packet?.status !== "ok" || !packet.data) throw Error(packet?.errors?.[0]?.message || "تعذّر التحقق من المصدر.");
     return packet.data;
   }
-  window.OPM27 = Object.freeze({ year, blank, yearHTML, call, setChronicYears, chronicRevision:()=>chronicRevision, epoch: () => tick });
+  window.OPM27 = Object.freeze({ year, blank, yearHTML, call, setChronicYears, chronicRevision:()=>chronicRevision, epoch: () => tick, scopeKey });
   function errorBox(el, err) {
     if (el?.isConnected) el.innerHTML = '<p class="o27-note" role="status">' + esc(err.message) + "</p>";
   }
@@ -491,13 +494,24 @@
     }
     notice.textContent=phase==="loading"
       ? "جارٍ التحقق من تسجيلات المعمل. الأرقام المرتبطة بالتسجيل لم تُؤكد بعد."
+      : phase === "stale" ? "تظهر آخر قراءة مؤكدة لتسجيلات المعمل في هذا النطاق · تعذّر التحقق الجديد."
       : "تعذّر تأكيد تسجيلات المعمل. أرقام التسجيل والنتائج المرتبطة به غير مؤكدة؛ أعد التحديث.";
+  }
+  const orderEventFields = ["type","key","sap","nid","date","year","source",
+    "registered","conflict","requestDate","requestYear","resultDate","hasResult","disposition"];
+  function unchangedOrderEvents(events) {
+    if (events === eventsStamp27) return true;
+    if (!Array.isArray(eventsStamp27) || events.length !== eventsStamp27.length) return false;
+    for (let i = 0; i < events.length; i++) {
+      const before = eventsStamp27[i], after = events[i];
+      if (!before || !after || orderEventFields.some(field => before[field] !== after[field])) return false;
+    }
+    return true;
   }
   function installEvents(events) {
     orderReadNotice27("");
-    const fingerprint=JSON.stringify(events);
-    if(R.loaded && fingerprint===eventsStamp27){labEventsAt=Date.now();return;}
-    eventsStamp27=fingerprint;
+    if (R.loaded && unchangedOrderEvents(events)) { labEventsAt = Date.now(); return; }
+    eventsStamp27 = events;
     R.updateEvents(events);
     labEventsAt = Date.now();
     window.__LAB_HANDOVER_REVISION__ = (Number(window.__LAB_HANDOVER_REVISION__) || 0) + 1;
@@ -521,9 +535,8 @@
       if (seq === eventRead) installEvents(res.events);
     }).catch(() => {
       if (seq === eventRead) {
-        eventsStamp27="";R.updateEvents([], false);
         labEventsAt = Date.now();
-        orderReadNotice27("failed");
+        orderReadNotice27(R.loaded ? "stale" : "failed");
         document.dispatchEvent(new CustomEvent("opm27OrdersUpdated"));
       }
     }).finally(() => {
@@ -540,17 +553,14 @@
   };
   let labQuery=0,labRead=null,labReadKey="";
   // Deliberately in-memory only: one selected scope, maximum two verified year packets.
-  const labCache27=new Map(), labCacheTTL27=180000;
-  const labCacheKey27=yr=>JSON.stringify([auth(),role(),tick,R.cairo(),context27(),yr]);
+  const labCache27 = new Map();
+  const labCacheKey27 = scopeKey;
   const clearLabCache27=()=>labCache27.clear();
-  function cachedLab27(key){
-    const value=labCache27.get(key);
-    if(value&&Date.now()-value.checkedAt<=labCacheTTL27)return value;
-    if(value)labCache27.delete(key);
-    return null;
+  function cachedLab27(key) {
+    return auth() ? labCache27.get(key) : undefined;
   }
   function cacheableLab27(packet){
-    return packet?.available===true&&packet.labAvailable===true&&packet.eventsComplete===true&&packet.incomplete!==true&&
+    return packet?.available===true&&packet.labAvailable===true&&(packet.comparisonComplete ?? (!packet.incomplete && packet.eventsComplete))===true&&
       Array.isArray(packet.rows)&&Array.isArray(packet.labs)&&Array.isArray(packet.headers)&&
       Array.isArray(packet.rowFlags)&&packet.rows.length===packet.rowFlags.length;
   }
@@ -1103,8 +1113,9 @@
     const request=++labQuery,panel=$("dailyLabPanel"),notice=$("labNotice");
     const valid=()=>auth() && seq===labSeq && request===labQuery && labCacheKey27(yr)===key && document.body.dataset.activeTab==="dailyLab" && !!notice?.isConnected;
     if(nursing() || !valid()){clearTimeout(deadline);if(labRead===controller){labRead=null;labReadKey="";}return false;}
-    const previous=cachedLab27(key);
-    const otherYear=yr===2027?2026:2027, otherKey=labCacheKey27(otherYear);
+    const previous = cachedLab27(key);
+    const haveRecentEvents = R.loaded && Date.now() - labEventsAt < 90000;
+    const otherYear = yr === 2027 ? 2026 : 2027, otherKey = labCacheKey27(otherYear);
     let shown=false,feed=window.__labYearFeed;
     $("orderPath27")?.replaceChildren();
     panel.classList.add("labPairPending");
@@ -1132,7 +1143,10 @@
       // renderer and duplicate source refresh from doing expensive work while
       // the authorized annual request is still in flight.
       if(feed&&window.__mohLab?.yearView)await feed.begin(yr,()=>comparison(seq,false),valid);
-      const network=call("labView",{year:yr,region:region(),compact:true,warmOther:window.__OPM_LAB_WARM_OTHER__===true&&admin()&&!cachedLab27(otherKey)},controller.signal)
+      const network = call("labView", {
+        year: yr, region: region(), compact: true, includeEvents: !haveRecentEvents,
+        warmOther: window.__OPM_LAB_WARM_OTHER__ === true && admin() && !cachedLab27(otherKey)
+      }, controller.signal)
         .then(packet=>({packet,checkedAt:Date.now()}),error=>({error}));
       if(!window.__labYearFeed || !window.__mohLab?.yearView){
         await new Promise(resolve=>{
@@ -1168,21 +1182,26 @@
           rememberLab27(otherKey,sibling,checkedAt);
         }catch{}
       }
-      rememberLab27(key,primary,checkedAt);
-      if(!await display(primary,shown?false:reset,checkedAt,false))return false;
+      if (primary.comparisonComplete === false || (primary.comparisonComplete == null && primary.incomplete))
+        throw Error("لم تكتمل قراءة مصدري المقارنة لهذه السنة.");
+      if (!await display(primary, shown ? false : reset, checkedAt, false)) return false;
+      rememberLab27(key, primary, checkedAt);
       if(primary.eventsComplete!==undefined){
         eventRead++;pendingEvents?.controller.abort();pendingEvents=null;
         if(primary.eventsComplete===true&&Array.isArray(primary.events))installEvents(primary.events);
-        else{eventsStamp27="";R.updateEvents([],false);labEventsAt=0;orderReadNotice27("failed");}
+        else { labEventsAt=0; orderReadNotice27(R.loaded ? "stale" : "failed"); }
       }
       mountContinuity(primary,valid);
-      notice.hidden=true;notice.textContent="";
+      const dateReview = Number(primary.workDateReview || 0);
+      notice.hidden = !dateReview;
+      notice.textContent = dateReview ? dateReview.toLocaleString("ar-EG") + " سجلات تسجيل تحتاج تاريخ عمل مؤكدًا قبل نسبتها إلى سنة." : "";
       return true;
     }catch(e){
       if(valid()){
         if(timeoutHit)e=Error("استغرقت قراءة المعمل وقتًا طويلًا. أعد المحاولة.");
         if(!shown)window.__labYearFeed?.fail(e.message);
-        eventsStamp27="";R.updateEvents([],false);labEventsAt=0;orderReadNotice27("failed");
+        labEventsAt = 0;
+        orderReadNotice27(R.loaded ? "stale" : "failed");
         document.dispatchEvent(new CustomEvent("opm27OrdersUpdated"));
         const retry=document.createElement("button");retry.textContent="إعادة المحاولة";retry.onclick=()=>comparison(seq,false);
         notice.replaceChildren(document.createTextNode((shown?"آخر قراءة مؤكدة: "+shownTime27(previous.checkedAt)+" · لم يكتمل التحديث الجديد. ":"")+e.message+" "),retry);
@@ -1760,10 +1779,12 @@
   const context27 = () => JSON.stringify([region(), window.__regionBasis, window.__banhaQalyoubSubFilter]);
   let lastContext27 = "";
   function session() {
-    const id = auth() || "", key=id+"|"+role();
+    const id = auth() || "", key = JSON.stringify([id, window.__opmAuthUser?.(), role()]);
     if (lastSession === key) return;
     lastSession = key;
     clearLabCache27();
+    window.clearChronicSnapshots27?.();
+    window.clearAnnualSnapshots27?.();
     lastContext27 = id ? context27() : "";
     tick++;
     clearInterval(noticeTimer);noticeRequest++;inbox=null;$("n5Nav")?.remove();
@@ -1800,7 +1821,7 @@
   }
   document.addEventListener("elAuthStateChanged", session);
   function scopeChanged27(){
-    if (!auth() || nursing() || lastSession!==auth()+"|"+role()) return;
+    if (!auth() || nursing() || lastSession!==JSON.stringify([auth(), window.__opmAuthUser?.(), role()])) return;
     const next=context27();
     if(next===lastContext27)return;
     lastContext27=next;
@@ -1816,8 +1837,10 @@
     readEvents();
     // Switching region invalidates the pending initial read. Request the new
     // scope only if the chronic panel still needs its first usable snapshot.
-    chronicYears = [2027, 2026];
-    delete yearChoice.chronic;
+    window.clearChronicSnapshots27?.();
+    window.clearAnnualSnapshots27?.();
+    window.resetAnnual27?.();
+    if (document.body.dataset.checkupsOpen === "1") window.openCheckupOperations?.();
     chronicRevision++;
     if ($("chYear27")) $("chYear27").innerHTML = yearHTML("chronic");
     window.resetChronic27?.();
@@ -1840,6 +1863,41 @@
   document.addEventListener("click",ev=>{
     if(ev.target.closest?.("[data-region], [data-town], [data-subregion]"))queueMicrotask(scopeChanged27);
   },true);
+  let dailyModule;
+  function loadRegionalDaily() {
+    if (!auth() || nursing() || document.body.dataset.activeTab !== "regionalDaily" || dailyModule) return;
+    const path = $("opmDailyScript27")?.dataset.src, stylePath = $("opmDailyStyle27")?.dataset.src;
+    if (!path || !stylePath) return;
+    const asset = document.createElement("script");
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = stylePath;
+    const panel = $("dailyRegionalOperationsPanel");
+    const status = document.createElement("p");
+    status.className = "o27-note";
+    status.setAttribute("role", "status");
+    status.textContent = "جارٍ تجهيز أدوات المتابعة الإقليمية…";
+    panel?.prepend(status);
+    dailyModule = asset;
+    asset.src = path;
+    let received = 0;
+    const ready = () => { if (++received === 2) status.remove(); };
+    css.onload = asset.onload = ready;
+    const failed = () => {
+      dailyModule = null;
+      asset.remove();
+      css.remove();
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "إعادة تحميل أدوات المتابعة";
+      retry.onclick = () => { status.remove(); loadRegionalDaily(); };
+      status.replaceChildren(retry);
+    };
+    asset.onerror = css.onerror = failed;
+    document.head.append(css, asset);
+  }
+  document.addEventListener("dashboardTabChanged", loadRegionalDaily);
+  document.addEventListener("opmPrimaryReady27", loadRegionalDaily);
   document.addEventListener("dashboardTabChanged", () => {
     if (!auth() || nursing()) return;
     if(document.body.dataset.activeTab==="dailyLab")comparison(labSeq);

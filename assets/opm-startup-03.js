@@ -265,7 +265,7 @@ try {
       !!window.opmClinicalScope27?.();
     function overviewKey(t,n) {
       return [DATA, DATA.length, DATA[0], DATA[DATA.length-1], window.__ALL_DATA_RAW,
-        window.__ALL_DATA_MASTER, window.__REFERENCE_WORKFORCE__, window.__opmScopedRevision || 0,
+        window.__ALL_DATA_MASTER, window.__opmSurveyReadiness27, window.__REFERENCE_WORKFORCE__, window.__opmScopedRevision || 0,
         window.__dataRevision || 0, window.__opmReferenceRevision || 0, window.__analysisSemantic,
         window.OPM27Rules?.revision, window.__labYearFeed?.analysisRevision?.(),
         [...(window.__V50_TEST__?.state?.grades || [])].sort().join(","),
@@ -346,6 +346,7 @@ try {
         if(warmGroups27)cancelIdleCallback(warmGroups27);
         overviewFrame27=warmGroups27=0;
         lastOverview=pendingOverview=null;
+        window.__opmSurveyReadiness27 = null;
         const panel=document.getElementById("overviewPanel");
         if(panel){
           panel.removeAttribute("aria-busy");
@@ -354,8 +355,13 @@ try {
       } else if(event.detail?.role!=="qc")window.__opmRenderOverview();
     });
     function* overviewSteps(e,t,n) {
-      const a = (e) => Number(e || 0).toLocaleString("en-US"), s = DATA,
-        l = {surveyOpen:0,deferred:0,deferredLabs:0},
+      const s = DATA, readiness = window.__opmSurveyReadiness27;
+      const surveyReady = !!readiness && readiness.sid === window.__opmAuthSid?.() && readiness.rows === window.__ALL_DATA_RAW;
+      const workforceReady = surveyReady || window.__opmOncologyReference?.status?.()?.ready === true;
+      const labReady = surveyReady && OPM27Rules.loaded;
+      const a = (value) => value == null ? "—" : Number(value).toLocaleString("en-US");
+      const labNumber = (value) => a(labReady ? value : null);
+      const l = {surveyOpen:0,deferred:0,deferredLabs:0},
         d = ["FIT","PSA"].map(type=>({type,total:0,done:0,requiredRows:[],resultRows:[],pendingRows:[]}));
       const grades=window.__V50_TEST__?.state?.grades, totals={
         tgtTests:0,tgtFit:0,tgtPsa:0,inProgTests:0,exclTests:0,review:0,reportedOnly:0,
@@ -370,13 +376,13 @@ try {
           else if(isDeferred(person))l.deferred++;
         }
         let required=false,result=false,waiting=false,excluded=false,processing=false,pending=false;
-        const api=window.__opmTargetV44, owner=api?.owner(person);
-        for(const block of d) {
+        const api=window.__opmTargetV44, owner=labReady ? api?.owner(person) : null;
+        for (const block of labReady ? d : []) {
           const type=block.type;
           for(const order of api?.orders(person,type,owner)||[]){
             const row=order.row;
             required=true;block.total++;
-            const recorded=!!order.resultDate || window.__analysisSemantic?.resultBy(type,row);
+            const recorded = !!order.resultDate;
             if(recorded){result=true;block.done++;}
             else waiting=true;
             const blocked=OPM27Rules.blocked(row,grades,row.org||row.org_depth||"غير محدد") ||
@@ -405,9 +411,9 @@ try {
         c = d.reduce((e, t) => e + t.total, 0),
         v = d.reduce((e, t) => e + t.done, 0),
         u = (e, t, n, o) =>
-          `<${o ? 'button type="button"' : 'div role="img"'} class="v112-overview-gauge" ${o} aria-label="${n}: ${t}%"><span class="simple-progress-big" id="${e}" style="--ex-progress:${3.6 * t}deg">${t}%</span><span>${n}</span></${o ? "button" : "div"}>`,
+          `<${o ? 'button type="button"' : 'div role="img"'} class="v112-overview-gauge" ${o} aria-label="${n} ${t == null ? "بانتظار التحقق" : t + "%"}"><span class="simple-progress-big" id="${e}" style="--ex-progress:${3.6 * (t ?? 0)}deg">${t == null ? "—" : t + "%"}</span><span>${n}</span></${o ? "button" : "div"}>`,
         w = (e, t, n, o = "") =>
-          `<button type="button" class="v112-overview-row ${o}" data-overview-survey="${e}"><span>${t}</span><b>${a(n)}</b></button>`,
+          `<button type="button" class="v112-overview-row ${o}" data-overview-survey="${e}"${n == null ? " disabled" : ""}><span>${t}</span><b>${a(n)}</b></button>`,
         y = e.querySelector(".simple-main"),
         g = e.querySelector(".overview-analysis"),
         h = requiredCount, b = resultCount, f = waitingCount;
@@ -434,22 +440,22 @@ try {
         })
         .join("");
       if (
-        ((y.innerHTML = `<div class="v112-overview-head"><b>استبيانات العاملين</b><span>موقف الاستبيانات ضمن النطاق الحالي</span></div><div class="v112-overview-body">${u("overviewProgressText", s.length ? Math.round((r / s.length) * 100) : 0, "إنجاز الاستبيانات", 'data-overview-survey="surveyDone"')}<div class="simple-stats" id="overviewGrid">${w("all", "إجمالي العمالة", s.length)}${w("surveyDone", "تم الاستبيان", r, "good")}${w("surveyPending", "متبقي", s.length-r, "warn")}</div></div><section class="v112-overview-breakdown" aria-label="تفاصيل المتبقي من الاستبيانات"><strong>تفاصيل المتبقي</strong><div>${[
+        ((y.innerHTML = `<div class="v112-overview-head"><b>استبيانات العاملين</b><span>${surveyReady ? "موقف الاستبيانات ضمن النطاق الحالي" : "بانتظار التحقق من مصدر الاستبيانات"}</span></div><div class="v112-overview-body">${u("overviewProgressText", surveyReady ? (s.length ? Math.round((r / s.length) * 100) : 0) : null, "إنجاز الاستبيانات", surveyReady ? 'data-overview-survey="surveyDone"' : "")}<div class="simple-stats" id="overviewGrid">${w("all", "إجمالي العمالة", workforceReady ? s.length : null)}${w("surveyDone", "تم الاستبيان", surveyReady ? r : null, "good")}${w("surveyPending", "متبقي", surveyReady ? s.length-r : null, "warn")}</div></div><section class="v112-overview-breakdown" aria-label="تفاصيل المتبقي من الاستبيانات"><strong>تفاصيل المتبقي</strong><div>${[
           ["surveyOpen", "الخدمة مفتوحة"],
           ["deferred", "مؤجل"],
           ["deferredLabs", "مؤجل وله تحاليل"],
         ]
-          .map(([e, t]) => `<button type="button" data-overview-survey="${e}"><span>${t}</span><b>${a(l[e])}</b></button>`)
+          .map(([e, t]) => `<button type="button" data-overview-survey="${e}"${surveyReady ? "" : " disabled"}><span>${t}</span><b>${a(surveyReady ? l[e] : null)}</b></button>`)
           .join("")}</div></section>`),
         !document.getElementById("opm-ovsym2-css"))
       ) {
         const e = document.createElement("style");
         ((e.id = "opm-ovsym2-css"),
           (e.textContent =
-            '\n#overviewPanel .simple-main,#overviewPanel .overview-analysis{display:flex!important;flex-direction:column!important;height:100%!important}\n#overviewPanel .v112-overview-head{min-height:46px!important;box-sizing:border-box!important}\n#overviewPanel .v112-overview-body{flex:1 1 auto!important;align-items:center!important;min-height:178px!important}\n#overviewPanel .v112-overview-row{min-height:52px!important;height:52px!important;padding:6px 14px!important;box-sizing:border-box!important}\n#overviewPanel .v112-overview-row>span{display:flex!important;flex-direction:column!important;gap:2px!important;line-height:1.25!important}\n#overviewPanel .v112-overview-breakdown,#overviewPanel .ov-lab-bd{margin-top:auto!important;border-top:1px solid var(--border,rgba(148,163,184,.18))!important;padding-top:12px!important;min-height:92px!important;box-sizing:border-box!important}\n.ov-row-sub{font-size:10.5px!important;font-weight:600!important;color:#64748b!important;margin:0!important;white-space:nowrap!important}\nhtml[data-theme="dark"] .ov-row-sub{color:#94a3b8!important}\n.ov-svg-ring{position:relative;width:110px;height:110px;display:grid;place-items:center;flex-shrink:0}\n.ov-svg-ring svg{width:110px;height:110px;transform:rotate(-90deg);display:block;overflow:visible}\n.ov-svg-ring circle.ov-seg{transition:stroke-width .18s ease,opacity .18s ease;cursor:pointer}\n.ov-svg-ring circle.ov-seg:hover{stroke-width:13}\n.ov-svg-ring b{position:absolute;font-size:26px;font-weight:800;color:var(--ink,#0f172a);font-variant-numeric:tabular-nums;line-height:1;pointer-events:none}\nhtml[data-theme="dark"] .ov-svg-ring b{color:#f8fafc}\n.ov-sym2-head{display:flex!important;align-items:baseline!important;justify-content:space-between!important;gap:8px;margin-bottom:9px!important}\n.ov-sym2-head b{font-size:12px!important;font-weight:800!important;color:var(--ink-2,#334155)!important;background:none!important;padding:0!important;margin:0!important}\n.ov-sym2-head span{font-size:11px!important;font-weight:600!important;color:#64748b!important;background:none!important;padding:0!important}\nhtml[data-theme="dark"] .ov-sym2-head b{color:#e2e8f0!important}\nhtml[data-theme="dark"] .ov-sym2-head span{color:#94a3b8!important}\n.ov-sym2-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:8px!important}\n.ov-lab-bd .ov-sym2-pill{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:center!important;gap:3px!important;min-height:54px!important;padding:8px 10px!important;border-radius:10px!important;border:1px solid var(--border,rgba(15,23,42,.1))!important;background:var(--surface-2,rgba(248,250,252,.85))!important;color:inherit!important;font-family:inherit!important;cursor:pointer!important;text-align:right!important;min-width:0!important;overflow:hidden!important;box-sizing:border-box!important;transition:border-color .14s,background .14s}\nhtml[data-theme="dark"] .ov-lab-bd .ov-sym2-pill{background:rgba(15,23,42,.52)!important;border-color:#1e2d42!important}\n.ov-lab-bd .ov-sym2-pill:hover{border-color:var(--pc,#38bdf8)!important}\n.ov-lab-bd .ov-sym2-pill.is-target{background:rgba(2,132,199,.08)!important;border-color:rgba(2,132,199,.32)!important}\nhtml[data-theme="dark"] .ov-lab-bd .ov-sym2-pill.is-target{background:rgba(56,189,248,.12)!important;border-color:rgba(56,189,248,.38)!important}\n.ov-sym2-top{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;width:100%!important;min-width:0!important}\n.ov-sym2-k{display:inline-flex!important;align-items:center!important;gap:5px!important;font-size:11.5px!important;font-weight:800!important;color:var(--ink-2,#334155)!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\nhtml[data-theme="dark"] .ov-sym2-k{color:#e2e8f0!important}\n.ov-sym2-dot{width:7px;height:7px;border-radius:50%;background:var(--pc,#38bdf8);flex-shrink:0;display:inline-block}\n.ov-sym2-v{font-size:14.5px!important;font-weight:900!important;color:var(--pc,#0284c7)!important;font-variant-numeric:tabular-nums!important;white-space:nowrap!important;flex-shrink:0!important;line-height:1.1!important}\nhtml[data-theme="dark"] .ov-sym2-v{color:var(--pc-d,var(--pc,#38bdf8))!important}\n.ov-sym2-s{font-size:10px!important;font-weight:600!important;color:#64748b!important;line-height:1.3!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\nhtml[data-theme="dark"] .ov-sym2-s{color:#94a3b8!important}\n@media(max-width:768px){#overviewPanel .v112-overview-row{height:auto!important}#overviewPanel .v112-overview-body{min-height:0!important}.ov-sym2-grid{grid-template-columns:1fr!important}.ov-sym2-s{white-space:normal!important}}'),
+            '\n#overviewPanel .simple-main,#overviewPanel .overview-analysis{display:flex!important;flex-direction:column!important;height:auto!important}\n#overviewPanel .v112-overview-head{min-height:46px!important;box-sizing:border-box!important}\n#overviewPanel .v112-overview-body{flex:1 1 auto!important;align-items:center!important;min-height:178px!important}\n#overviewPanel .v112-overview-row{min-height:52px!important;height:52px!important;padding:6px 14px!important;box-sizing:border-box!important}\n#overviewPanel .v112-overview-row>span{display:flex!important;flex-direction:column!important;gap:2px!important;line-height:1.25!important}\n#overviewPanel .v112-overview-breakdown,#overviewPanel .ov-lab-bd{margin-top:auto!important;border-top:1px solid var(--border,rgba(148,163,184,.18))!important;padding-top:12px!important;min-height:92px!important;box-sizing:border-box!important}\n.ov-row-sub{font-size:10.5px!important;font-weight:600!important;color:#64748b!important;margin:0!important;white-space:nowrap!important}\nhtml[data-theme="dark"] .ov-row-sub{color:#94a3b8!important}\n.ov-svg-ring{position:relative;width:110px;height:110px;display:grid;place-items:center;flex-shrink:0}\n.ov-svg-ring svg{width:110px;height:110px;transform:rotate(-90deg);display:block;overflow:visible}\n.ov-svg-ring circle.ov-seg{transition:stroke-width .18s ease,opacity .18s ease;cursor:pointer}\n.ov-svg-ring circle.ov-seg:hover{stroke-width:13}\n.ov-svg-ring b{position:absolute;font-size:26px;font-weight:800;color:var(--ink,#0f172a);font-variant-numeric:tabular-nums;line-height:1;pointer-events:none}\nhtml[data-theme="dark"] .ov-svg-ring b{color:#f8fafc}\n.ov-sym2-head{display:flex!important;align-items:baseline!important;justify-content:space-between!important;gap:8px;margin-bottom:9px!important}\n.ov-sym2-head b{font-size:12px!important;font-weight:800!important;color:var(--ink-2,#334155)!important;background:none!important;padding:0!important;margin:0!important}\n.ov-sym2-head span{font-size:11px!important;font-weight:600!important;color:#64748b!important;background:none!important;padding:0!important}\nhtml[data-theme="dark"] .ov-sym2-head b{color:#e2e8f0!important}\nhtml[data-theme="dark"] .ov-sym2-head span{color:#94a3b8!important}\n.ov-sym2-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:8px!important}\n.ov-lab-bd .ov-sym2-pill{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:center!important;gap:3px!important;min-height:54px!important;padding:8px 10px!important;border-radius:10px!important;border:1px solid var(--border,rgba(15,23,42,.1))!important;background:var(--surface-2,rgba(248,250,252,.85))!important;color:inherit!important;font-family:inherit!important;cursor:pointer!important;text-align:right!important;min-width:0!important;overflow:hidden!important;box-sizing:border-box!important;transition:border-color .14s,background .14s}\nhtml[data-theme="dark"] .ov-lab-bd .ov-sym2-pill{background:rgba(15,23,42,.52)!important;border-color:#1e2d42!important}\n.ov-lab-bd .ov-sym2-pill:hover{border-color:var(--pc,#38bdf8)!important}\n.ov-lab-bd .ov-sym2-pill.is-target{background:rgba(2,132,199,.08)!important;border-color:rgba(2,132,199,.32)!important}\nhtml[data-theme="dark"] .ov-lab-bd .ov-sym2-pill.is-target{background:rgba(56,189,248,.12)!important;border-color:rgba(56,189,248,.38)!important}\n.ov-sym2-top{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;width:100%!important;min-width:0!important}\n.ov-sym2-k{display:inline-flex!important;align-items:center!important;gap:5px!important;font-size:11.5px!important;font-weight:800!important;color:var(--ink-2,#334155)!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\nhtml[data-theme="dark"] .ov-sym2-k{color:#e2e8f0!important}\n.ov-sym2-dot{width:7px;height:7px;border-radius:50%;background:var(--pc,#38bdf8);flex-shrink:0;display:inline-block}\n.ov-sym2-v{font-size:14.5px!important;font-weight:900!important;color:var(--pc,#0284c7)!important;font-variant-numeric:tabular-nums!important;white-space:nowrap!important;flex-shrink:0!important;line-height:1.1!important}\nhtml[data-theme="dark"] .ov-sym2-v{color:var(--pc-d,var(--pc,#38bdf8))!important}\n.ov-sym2-s{font-size:10px!important;font-weight:600!important;color:#64748b!important;line-height:1.3!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\nhtml[data-theme="dark"] .ov-sym2-s{color:#94a3b8!important}\n@media(max-width:768px){#overviewPanel .v112-overview-row{height:auto!important}#overviewPanel .v112-overview-body{min-height:0!important}.ov-sym2-grid{grid-template-columns:1fr!important}.ov-sym2-s{white-space:normal!important}}'),
           document.head.appendChild(e));
       }
-      ((g.innerHTML = `<div class="v112-overview-head"><b>التحاليل</b><span>المطلوب والنتائج وصافي المتبقي للتسجيل</span></div>\n<div class="v112-overview-body">\n  <button type="button" class="v112-overview-gauge" data-overview-analysis="FIT" data-overview-mode="done" aria-label="نتائج مسجّلة: ${T}%"><span class="ov-svg-ring" id="overviewTestsPct"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${_R}" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="11"/>${_arcs}</svg><b>${T}%</b></span><span>نتائج مسجّلة</span></button>\n  <div class="simple-stats">\n    <button type="button" class="v112-overview-row" data-overview-analysis="FIT" data-overview-mode="all">\n      <span>المطلوب <small class="ov-row-sub">${a(h)} شخص · FIT <span id="overviewFitTotal">${a($.total)}</span> · PSA <span id="overviewPsaTotal">${a(S.total)}</span></small></span>\n      <b id="overviewTestsTotal">${a(c)}</b>\n    </button>\n    <button type="button" class="v112-overview-row good" data-overview-analysis="FIT" data-overview-mode="done">\n      <span>ظهرت النتيجة <small class="ov-row-sub">${a(b)} شخص · FIT ${a($.done)} · PSA ${a(S.done)}</small></span>\n      <b id="overviewTestsResults">${a(v)}</b>\n    </button>\n    <button type="button" class="v112-overview-row warn" data-overview-analysis="" data-overview-target="1">\n      <span>بلا نتيجة <small class="ov-row-sub">${a(f)} شخص · متبقي للتسجيل ${a(_.tgtPeople)} شخص</small></span>\n      <b id="overviewTestsRemaining">${a(A)}</b>\n    </button>\n  </div>\n</div>\n<section class="ov-lab-bd" aria-label="تفاصيل المتبقي للوصول للمستهدف الفعلي">\n  <div class="ov-sym2-head"><b>حالة التسجيل</b><span>${!OPM27Rules.loaded?"لم يكتمل التحقق من التسجيل":_.review?a(_.review)+" غير محسوم":"حسب الطلب"}</span></div>\n  <div class="ov-sym2-grid">\n    <button type="button" class="ov-sym2-pill" style="--pc:#d97706;--pc-d:#fbbf24" data-overview-analysis="" data-overview-target="1" title="قيد التنفيذ بالمعمل: ${a(_.inProgTests)} تحليل (${a(_.inProgPeople)} شخص بانتظار النتيجة)">\n      <span class="ov-sym2-top"><span class="ov-sym2-k"><i class="ov-sym2-dot"></i>قيد التنفيذ</span><span class="ov-sym2-v">${a(_.inProgTests)}</span></span>\n      <span class="ov-sym2-s">${a(_.inProgPeople)} شخص · بانتظار المعمل</span>\n    </button>\n    <button type="button" class="ov-sym2-pill" style="--pc:#64748b;--pc-d:#94a3b8" data-overview-analysis="" data-overview-target="1" title="مستبعد (قيادات / وزارة / رافض): ${a(_.exclTests)} تحليل (${a(_.exclPeople)} شخص)">\n      <span class="ov-sym2-top"><span class="ov-sym2-k"><i class="ov-sym2-dot"></i>مستبعد</span><span class="ov-sym2-v">${a(_.exclTests)}</span></span>\n      <span class="ov-sym2-s">${a(_.exclPeople)} شخص · قيادات/وزارة/رافض</span>\n    </button>\n    <button type="button" class="ov-sym2-pill is-target" style="--pc:#0284c7;--pc-d:#38bdf8" data-overview-analysis="" data-overview-target="1" title="المتبقي للتسجيل: ${a(_.tgtPeople)} شخص (${a(_.tgtTests)} تحليل · FIT ${a(_.tgtFit)} · PSA ${a(_.tgtPsa)})">\n      <span class="ov-sym2-top"><span class="ov-sym2-k"><i class="ov-sym2-dot"></i>المتبقي للتسجيل</span><span class="ov-sym2-v">${a(_.tgtPeople)}</span></span>\n      <span class="ov-sym2-s">${a(_.tgtTests)} تحليل · FIT ${a(_.tgtFit)} / PSA ${a(_.tgtPsa)}</span>\n    </button>\n  </div>\n</section>`),
+      ((g.innerHTML = `<div class="v112-overview-head"><b>التحاليل</b><span>المطلوب والنتائج وصافي المتبقي للتسجيل</span></div>\n<div class="v112-overview-body">\n  <button type="button"${labReady ? "" : " disabled"} class="v112-overview-gauge" data-overview-analysis="FIT" data-overview-mode="done" aria-label="نتائج مسجّلة: ${T}%"><span class="ov-svg-ring" id="overviewTestsPct"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${_R}" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="11"/>${_arcs}</svg><b>${labReady ? T + "%" : "—"}</b></span><span>نتائج مسجّلة</span></button>\n  <div class="simple-stats">\n    <button type="button"${labReady ? "" : " disabled"} class="v112-overview-row" data-overview-analysis="FIT" data-overview-mode="all">\n      <span>المطلوب <small class="ov-row-sub">${labNumber(h)} شخص · FIT <span id="overviewFitTotal">${labNumber($.total)}</span> · PSA <span id="overviewPsaTotal">${labNumber(S.total)}</span></small></span>\n      <b id="overviewTestsTotal">${labNumber(c)}</b>\n    </button>\n    <button type="button"${labReady ? "" : " disabled"} class="v112-overview-row good" data-overview-analysis="FIT" data-overview-mode="done">\n      <span>ظهرت النتيجة <small class="ov-row-sub">${labNumber(b)} شخص · FIT ${labNumber($.done)} · PSA ${labNumber(S.done)}</small></span>\n      <b id="overviewTestsResults">${labNumber(v)}</b>\n    </button>\n    <button type="button"${labReady ? "" : " disabled"} class="v112-overview-row warn" data-overview-analysis="" data-overview-target="1">\n      <span>بلا نتيجة <small class="ov-row-sub">${labNumber(f)} شخص · متبقي للتسجيل ${labNumber(_.tgtPeople)} شخص</small></span>\n      <b id="overviewTestsRemaining">${labNumber(A)}</b>\n    </button>\n  </div>\n</div>\n<section class="ov-lab-bd" aria-label="تفاصيل المتبقي للوصول للمستهدف الفعلي">\n  <div class="ov-sym2-head"><b>حالة التسجيل</b><span>${!labReady?"لم يكتمل التحقق من التسجيل":_.review?a(_.review)+" غير محسوم":"حسب الطلب"}</span></div>\n  <div class="ov-sym2-grid">\n    <button type="button"${labReady ? "" : " disabled"} class="ov-sym2-pill" style="--pc:#d97706;--pc-d:#fbbf24" data-overview-analysis="" data-overview-target="1" title="قيد التنفيذ بالمعمل: ${labNumber(_.inProgTests)} تحليل (${labNumber(_.inProgPeople)} شخص بانتظار النتيجة)">\n      <span class="ov-sym2-top"><span class="ov-sym2-k"><i class="ov-sym2-dot"></i>قيد التنفيذ</span><span class="ov-sym2-v">${labNumber(_.inProgTests)}</span></span>\n      <span class="ov-sym2-s">${labNumber(_.inProgPeople)} شخص · بانتظار المعمل</span>\n    </button>\n    <button type="button"${labReady ? "" : " disabled"} class="ov-sym2-pill" style="--pc:#64748b;--pc-d:#94a3b8" data-overview-analysis="" data-overview-target="1" title="مستبعد (قيادات / وزارة / رافض): ${labNumber(_.exclTests)} تحليل (${labNumber(_.exclPeople)} شخص)">\n      <span class="ov-sym2-top"><span class="ov-sym2-k"><i class="ov-sym2-dot"></i>مستبعد</span><span class="ov-sym2-v">${labNumber(_.exclTests)}</span></span>\n      <span class="ov-sym2-s">${labNumber(_.exclPeople)} شخص · قيادات/وزارة/رافض</span>\n    </button>\n    <button type="button"${labReady ? "" : " disabled"} class="ov-sym2-pill is-target" style="--pc:#0284c7;--pc-d:#38bdf8" data-overview-analysis="" data-overview-target="1" title="المتبقي للتسجيل: ${labNumber(_.tgtPeople)} شخص (${labNumber(_.tgtTests)} تحليل · FIT ${labNumber(_.tgtFit)} · PSA ${labNumber(_.tgtPsa)})">\n      <span class="ov-sym2-top"><span class="ov-sym2-k"><i class="ov-sym2-dot"></i>المتبقي للتسجيل</span><span class="ov-sym2-v">${labNumber(_.tgtPeople)}</span></span>\n      <span class="ov-sym2-s">${labNumber(_.tgtTests)} تحليل · FIT ${labNumber(_.tgtFit)} / PSA ${labNumber(_.tgtPsa)}</span>\n    </button>\n  </div>\n</section>`),
         e.dataset.overviewLinked ||
           ((e.dataset.overviewLinked = "1"),
           e.addEventListener("click", (e) => {
@@ -2124,10 +2130,15 @@ try {
         const yr = OPM27.year("chronic"),
           epoch = OPM27.epoch(), revision=OPM27.chronicRevision();
         const packet = await OPM27.call("chronic", { year: yr }, signal);
-        if(signal?.aborted)throw new DOMException("تم تغيير نطاق العرض","AbortError");
-        if (yr !== OPM27.year("chronic") || epoch !== OPM27.epoch() || revision !== OPM27.chronicRevision()) throw Error("تغير نطاق العرض");
+        if (signal?.aborted) throw new DOMException("تم تغيير نطاق العرض", "AbortError");
+        if (yr !== OPM27.year("chronic") || epoch !== OPM27.epoch() || revision !== OPM27.chronicRevision() || packet.year !== yr)
+          throw Error("تغير نطاق العرض");
+        if (!Array.isArray(packet.headers) || !Array.isArray(packet.rows))
+          throw Error("استجابة الأمراض المزمنة غير مكتملة.");
+        if (packet.complete === false && !packet.rows.length)
+          throw Error("لا توجد فحوص مؤرخة لهذه السنة، ويوجد " + Number(packet.skipped || 0).toLocaleString("ar-EG") + " سجل لم يُحسم تاريخه.");
         OPM27.setChronicYears(packet.years);
-        const headers = packet.blank ? packet.headers : c(packet.headers.map((label) => ({ label })));
+        const headers = c(packet.headers.map((label) => ({ label })));
         const data = {
           headers,
           rows: packet.rows,
@@ -2136,6 +2147,8 @@ try {
           year: yr,
           epoch, revision,
           blank: packet.blank,
+          complete: packet.complete !== false,
+          skipped: Number(packet.skipped || 0),
         };
         r.loaded = true;
         r.checkedAt = data.checkedAt;
@@ -3011,6 +3024,7 @@ try {
       assertOwner();
       const x = window.__ALL_DATA_MASTER;
       ((window.__ALL_DATA_RAW = a), (window.__ALL_DATA_MASTER = o));
+      window.__opmSurveyReadiness27 = Object.freeze({ sid: window.__opmAuthSid?.(), rows: a });
       try {
         window.__opmTrackClinicalHighResults?.(x, o);
       } catch (t) {}
@@ -3095,98 +3109,75 @@ try {
             M))
       );
     }
-    async function H(current, signal) {
-      const t = await window.__chronicSheet.load({ force: !1, signal });
-      if (!current()) return 0;
-      if (
-        (!t.unchanged &&
-          window.chronicHasRows?.() &&
-          Array.isArray(t.rows) &&
-          JSON.stringify(t.headers) === JSON.stringify(window.chronicGetHeaders?.()) &&
-          (await window.chronicRowsMatch?.(t.rows)) &&
-          ((t.unchanged = !0), (t.count = window.chronicRowCount())),
-        t.unchanged)
-      )
-        return !current() ? 0 : (
-          window.__chronicSheet.commit?.(t),
-          (e.chronic = {
-            updatedAt: t.updatedAt || "",
-            dataFingerprint: String(t.dataFingerprint || ""),
-            retrievedAt: t.checkedAt,
-            syncPending: !!t.syncPending,
-            notice: "لا تغيير في بيانات الأمراض المزمنة",
-          }),
-          (u.chronic = t.count),
-          (o.chronic = !1),
-          t.count
-        );
-      if ("function" != typeof window.chronicApplyFreshData) throw new Error("واجهة الأمراض المزمنة لم تجهز بعد");
-      if (!current() || t.year !== OPM27.year("chronic") || t.epoch !== OPM27.epoch() || t.revision !== OPM27.chronicRevision()) return 0;
-      const n = window.chronicApplyFreshData(t.headers, t.rows, t.checkedAt);
-      if (window.__chronicSnapshotPromise) await window.__chronicSnapshotPromise;
-      if (!current()) return 0;
-      return (
-        window.__chronicSheet.commit && window.__chronicSheet.commit(t),
-        document.dispatchEvent(
-          new CustomEvent("chronicDataUpdated", {
-            detail: {
-              source: "chronic",
-              count: n,
-              updatedAt: t.updatedAt || "",
-              retrievedAt: t.checkedAt,
-              version: t.version || "",
-            },
-          }),
-        ),
-        (e.chronic = {
-          updatedAt: t.updatedAt || "",
-          dataFingerprint: String(t.dataFingerprint || ""),
-          retrievedAt: t.checkedAt,
-          syncPending: !!t.syncPending,
-          notice: t.version ? "سحب من خدمة الأمراض المزمنة" : "سحب مباشر من الشيت",
-        }),
-        (u.chronic = n),
-        n
-      );
+    let chronicRequest, activeChronicKey = "";
+    const chronicSnapshots = new Map();
+    function chronicKey() {
+      return OPM27.scopeKey(OPM27.year("chronic"));
     }
-    // A slow response, or the short cooldown from a failed read, belongs
-    // only to the session, region and year that initiated it.
-    let chronicRequest, retryScope, q = 0;
-    const chronicScope = () => JSON.stringify([
-      window.__opmAuthSid?.(), OPM27.epoch(), OPM27.chronicRevision(), OPM27.year("chronic"),
-      window.__dashboardRegion, window.__banhaQalyoubSubFilter,
-    ]);
+    function applyChronicPacket(data, key, stale) {
+      const count = window.chronicApplyFreshData(data.headers, data.rows, data.checkedAt, data.complete);
+      activeChronicKey = key;
+      if (stale || !data.complete) {
+        const description = data.complete ? "آخر قراءة مؤكدة لهذه السنة" :
+          "مؤشرات الفحوص المؤرخة فقط · " + data.skipped.toLocaleString("ar-EG") + " سجل يحتاج تحديد التاريخ";
+        window.chronicReadStatus27?.(description + (stale ? " · جارٍ التحديث في الخلفية…" : ""), "stale");
+      }
+      return count;
+    }
     function Y() {
-      if (!window.__opmAuthSid?.() || document.documentElement.dataset.elAuthRole === "qc")
-        return Promise.resolve(0);
-      const scope = chronicScope();
-      if (chronicRequest?.scope === scope) return chronicRequest.promise;
-      if (scope !== retryScope) q = 0;
-      if (Date.now() < q)
-        return Promise.reject(new Error("مصدر المزمنة في فترة تهدئة قصيرة بعد فشل اتصال سابق. تم الإبقاء على آخر نسخة سليمة."));
+      if (!window.__opmAuthSid?.() || document.documentElement.matches(".el-auth-locked,.opm-opening,.el-auth-resuming") ||
+          document.documentElement.dataset.elAuthRole === "qc")
+        return Promise.reject(new DOMException("تتطلب القراءة جلسة نشطة.", "AbortError"));
+      const key = chronicKey();
+      if (chronicRequest?.key === key) return chronicRequest.promise;
       chronicRequest?.controller.abort();
-      const request = { scope, controller:new AbortController() };
+      const request = { key, controller: new AbortController() };
       chronicRequest = request;
-      const current = () => request === chronicRequest && scope === chronicScope();
-      request.promise = restoreReady.catch(() => {}).then(() => current() ? H(current,request.controller.signal) : 0)
-        .then(count => {
-          if (current()) q = 0;
-          return count;
-        }, error => {
-          if (!current()) return 0;
-          retryScope = scope;
-          q = Date.now() + 8000;
-          throw error;
-        }).finally(() => {
-          if (chronicRequest === request) chronicRequest = null;
-        });
+      const current = () => request === chronicRequest && !request.controller.signal.aborted && key === chronicKey();
+      const previous = chronicSnapshots.get(key);
+      if (previous && activeChronicKey !== key) applyChronicPacket(previous, key, true);
+      else window.chronicReadStatus27?.(
+        previous ? "آخر قراءة مؤكدة لهذه السنة · جارٍ التحديث في الخلفية…" : "جارٍ التحقق من مصدر الأمراض المزمنة…",
+        previous ? "stale" : "loading");
+      request.promise = window.__chronicSheet.load({signal: request.controller.signal}).then(data => {
+        if (!current()) throw new DOMException("تغير نطاق عرض الأمراض المزمنة.", "AbortError");
+        if (!data.complete && previous?.complete)
+          throw Error("توجد سجلات غير مؤرخة في القراءة الجديدة.");
+        const count = applyChronicPacket(data, key, false);
+        chronicSnapshots.delete(key);
+        chronicSnapshots.set(key, data);
+        if (chronicSnapshots.size > 2) chronicSnapshots.delete(chronicSnapshots.keys().next().value);
+        e.chronic = { updatedAt: "", retrievedAt: data.checkedAt, syncPending: !data.complete };
+        u.chronic = count;
+        o.chronic = false;
+        document.dispatchEvent(new CustomEvent("chronicDataUpdated", { detail: {
+          source: "chronic", count, retrievedAt: data.checkedAt
+        }}));
+        return count;
+      }).catch(error => {
+        if (!current()) throw new DOMException("تغير نطاق عرض الأمراض المزمنة.", "AbortError");
+        window.chronicReadStatus27?.(
+          (previous ? "آخر قراءة مؤكدة لهذه السنة · تعذّر التحديث. " : "تعذّر تأكيد مصدر الأمراض المزمنة. ") + error.message,
+          previous ? "stale" : "error");
+        throw error;
+      }).finally(() => {
+        if (chronicRequest === request) chronicRequest = null;
+      });
       request.promise.catch(() => {});
       return request.promise;
     }
     window.cancelChronicRead27 = () => {
       chronicRequest?.controller.abort();
       chronicRequest = null;
+      activeChronicKey = "";
     };
+    window.clearChronicSnapshots27 = () => {
+      window.cancelChronicRead27();
+      chronicSnapshots.clear();
+      e.chronic = null;
+      u.chronic = 0;
+    };
+    window.addEventListener("pagehide", window.clearChronicSnapshots27);
     function z(n) {
       if (t) return t;
       if (!1 === navigator.onLine)
@@ -3219,7 +3210,7 @@ try {
           i = n[0],
           u = n[1],
           f = i.ok,
-          y = u.ok,
+          y = u.ok && !e.chronic?.syncPending,
           m = Math.round((Date.now() - l) / 1e3),
           v = Array.isArray(window.__ALL_DATA_MASTER) && window.__ALL_DATA_MASTER.length,
           A = "function" == typeof window.chronicHasRows && window.chronicHasRows(),
@@ -3603,213 +3594,14 @@ try {
 /* opm-js-bundle-07-v71.js */
 try {
   /* opm-v52-persistent-data-final-20260903-9409493978eb.js */
-  !(function () {
-    "use strict";
-    var e = "state",
-      r = "DATA_V2",
-      t = "DATA_RAW_V3",
-      n = "DATA_META_V2";
-    // A single atomic transaction owns the raw rows, the deduplicated rows
-    // and their metadata. Each structured clone is small enough to let the
-    // browser service input between IDB success events, even on first login.
-    // Older array-valued snapshots are still readable. No other store is touched.
-    const partTag = "opm:snapshot-parts:27", pageRows = 384;
-    const isTable = key => key === r || key === t;
-    const part = (key,index) => [partTag,key,index];
-    function snapshotIO(db, mode, pairs, isCurrent) {
-      return new Promise((resolve,reject)=>{
-        let tx, store, fault;
-        const output=[];
-        const close=()=>db.close();
-        function stop(error) {
-          fault = error || Error("SNAPSHOT_CANCELLED");
-          try { tx.abort(); } catch (_) { close(); reject(fault); }
-        }
-        function next(request, fn) {
-          request.onsuccess = () => {
-            try {
-              if(!isCurrent())return stop();
-              fn(request.result);
-            } catch(error) { stop(error); }
-          };
-        }
-        function read(key,index) {
-          next(store.get(key), stored=>{
-            if(!isTable(key) || stored?.format!==partTag) {
-              output[index]=stored;
-              return;
-            }
-            if (!Number.isSafeInteger(stored.length) || stored.length<=0 ||
-                !Number.isSafeInteger(stored.pages) || stored.pages!==Math.ceil(stored.length/pageRows) ||
-                !stored.owner || stored.owner!==cacheOwner()) throw Error("INVALID_SNAPSHOT_INDEX");
-            const rows=output[index]=[];
-            function load(page) {
-              next(store.get(part(key,page)), values=>{
-                if(!Array.isArray(values) || values.length!==Math.min(pageRows,stored.length-rows.length))
-                  throw Error("MISSING_SNAPSHOT_PAGE");
-                rows.push(...values);
-                if(page+1<stored.pages)load(page+1);
-              });
-            }
-            load(0);
-          });
-        }
-        function write(key,values) {
-          if(!isTable(key) || !Array.isArray(values)){store.put(values,key);return;}
-          const owner=cacheOwner(),len=values.length;
-          if(!owner)throw Error("CACHE_SCOPE");
-          // Rollback of this transaction restores the entire previous snapshot.
-          store.delete(IDBKeyRange.bound(part(key,0),part(key,Number.MAX_SAFE_INTEGER)));
-          if(len<=pageRows){store.put(values,key);return;}
-          const pages=Math.ceil(len/pageRows);
-          function save(page) {
-            if(values.length!==len || cacheOwner()!==owner)throw Error("STALE_SNAPSHOT");
-            const pos=page*pageRows;
-            next(store.put(values.slice(pos,pos+pageRows),part(key,page)),()=>{
-              if(page+1<pages)save(page+1);
-              else store.put({format:partTag,owner,pages,length:len},key);
-            });
-          }
-          save(0);
-        }
-        try {
-          if(!isCurrent())throw Error("CACHE_SCOPE");
-          tx=db.transaction(e,mode);
-          tx.oncomplete=()=>{close();resolve(output);};
-          tx.onabort=()=>{close();reject(fault || tx.error || Error("SNAPSHOT_ABORT"));};
-          store=tx.objectStore(e);
-          if(mode==="readwrite")pairs.forEach(([key,value])=>write(key,value));
-          else {
-            // Validate the owner in this same read transaction before decoding rows.
-            if(pairs.some(([key])=>isTable(key))) {
-              const owner=cacheOwner();
-              next(store.get(n),meta=>{
-                if(!owner || meta?.owner!==owner || meta.schema!==27 || !meta.updatedAt)throw Error("CACHE_SCOPE");
-                pairs.forEach(([key],i)=>key===n ? (output[i]=meta) : read(key,i));
-              });
-            } else pairs.forEach(([key],i)=>read(key,i));
-          }
-        } catch(error) {stop(error);}
-      });
-    }
-    function o(r, t, isCurrent=()=>true) {
-      return new Promise(function (r, t) {
-        if (window.indexedDB) {
-          var n = !1,
-            i = indexedDB.open("elaraby_oncology_dashboard", 2),
-            A = setTimeout(function () {
-              ((n = !0), t(new Error("Snapshot database unavailable or blocked")));
-            }, 8e3);
-          ((i.onupgradeneeded = function () {
-            var r = i.result;
-            r.objectStoreNames.contains(e) || r.createObjectStore(e);
-          }),
-            (i.onsuccess = function () {
-              (clearTimeout(A), n ? i.result.close() : ((n = !0), r(i.result)));
-            }),
-            (i.onerror = function () {
-              (clearTimeout(A), (n = !0), t(i.error || new Error("DB error")));
-            }));
-        } else t(new Error("IndexedDB unavailable"));
-      }).then(db=>snapshotIO(db,r,t,isCurrent));
-    }
-    function a(e, r) {
-      var t = document.getElementById("sheetLastUpdate");
-      t && ((t.textContent = e), (t.style.color = r || ""));
-    }
-    var i = "elaraby_oncology_cancer_latest_v2";
-    // One bounded, authenticated snapshot for this origin. A mismatch is a
-    // cache miss, never a reason to clear storage or to change the session.
-    function cacheOwner(){return window.opmClinicalScope27();}
-    ((window.saveCancerSnapshot = function (e, A, fingerprint) {
-      const owner=cacheOwner(), sid=window.__opmAuthSid?.();
-      if(!owner || !sid)return Promise.resolve(false);
-      if ("undefined" == typeof DATA || !Array.isArray(DATA)) return Promise.reject(new Error("DATA غير جاهزة"));
-      var _ = Array.isArray(window.__ALL_DATA_MASTER) && window.__ALL_DATA_MASTER.length ? window.__ALL_DATA_MASTER : DATA,
-        u = Array.isArray(window.__ALL_DATA_RAW) && window.__ALL_DATA_RAW.length ? window.__ALL_DATA_RAW : _,
-        s = _,
-        d = u,
-        w = e || "";
-      if (!w) return Promise.reject(new Error("لا يوجد وقت تحديث موثوق من الخادم؛ لن تُحفظ نسخة جديدة على أنها محدثة."));
-      var l = { owner, schema: 27, dataFingerprint: String(fingerprint||""), updatedAt: w, savedAt: new Date().toISOString(), count: s.length, rawCount: d.length, version: String(A || "") };
-      return o("readwrite", [
-        [r, s],
-        [t, d],
-        [n, l],
-      ],()=>cacheOwner()===owner && window.__opmAuthSid?.()===sid &&
-           (!window.__ALL_DATA_MASTER?.length || window.__ALL_DATA_MASTER===s) &&
-           (!window.__ALL_DATA_RAW?.length || window.__ALL_DATA_RAW===d))
-        .then(function () {
-          if(cacheOwner()!==owner || window.__opmAuthSid?.()!==sid)return false;
-          try {
-            localStorage.setItem(i, JSON.stringify({ meta: l, count: s.length, note: "rows_in_idb_only" }));
-          } catch (e) {}
-          try {
-            a("آخر تحديث للأورام: " + new Date(l.updatedAt).toLocaleString("ar-EG"));
-          } catch (e) {}
-          return !0;
-        })
-        .catch(function (e) {
-          return (console.warn("تعذر حفظ الأورام في IndexedDB", e), !1);
-        });
-    }),
-      (window.restoreCancerSnapshot = function () {
-        const owner = cacheOwner(), sid = window.__opmAuthSid?.();
-        if (!owner || typeof DATA === "undefined") return Promise.resolve(false);
-        return o("readonly", [[n]]).then(([meta]) => {
-          if (meta?.schema !== 27 || meta.owner !== owner || !meta.updatedAt ||
-              sid !== window.__opmAuthSid?.() || owner !== cacheOwner()) throw Error("CACHE_SCOPE");
-          return o("readonly", [[r], [t], [n]],()=>cacheOwner()===owner && window.__opmAuthSid?.()===sid);
-        }).then(function (e) {
-                if(e[2]?.schema!==27 || e[2].owner!==owner || owner!==cacheOwner() ||
-                  sid!==window.__opmAuthSid?.())return false;
-                var r = e[0],
-                  t = e[1],
-                  n = e[2];
-                if (!Array.isArray(r) || !r.length) throw new Error("NO_IDB_DATA");
-                if (!n || !n.updatedAt) throw new Error("NO_TRUSTED_META");
-                if (null != n.count && Number(n.count) !== r.length) throw new Error("SNAPSHOT_COUNT_MISMATCH");
-                if (Array.isArray(t) && null != n.rawCount && Number(n.rawCount) !== t.length)
-                  throw new Error("RAW_COUNT_MISMATCH");
-                ((window.__ALL_DATA_MASTER = r),
-                  (window.__ALL_DATA_RAW =
-                    Array.isArray(t) && t.length
-                      ? t
-                      : r.map(function (e) {
-                          return Object.assign({}, e);
-                        })));
-                try {
-                  (n.version
-                    ? localStorage.setItem("dash_ver_oncology_v22", n.version)
-                    : localStorage.removeItem("dash_ver_oncology_v22"),
-                    localStorage.setItem(
-                      "dashboard_cancer_meta_v2",
-                      JSON.stringify({
-                        updatedAt: n.updatedAt,
-                        savedAt: n.savedAt,
-                        count: window.__ALL_DATA_RAW.length,
-                        rawCount: window.__ALL_DATA_RAW.length,
-                        uniqueCount: r.length,
-                        version: n.version || "",
-                        dataFingerprint: n.dataFingerprint || "",
-                      }),
-                    ));
-                } catch (e) {}
-                return (
-                  (DATA.length = 0),
-                  r.forEach(function (e) {
-                    DATA.push(e);
-                  }),
-                  window.__opmBumpDataRevision(),
-                  window.applyDashboardRegion?.(),
-                  a("آخر نسخة محفوظة للأورام: " + new Date(n.updatedAt).toLocaleString("ar-EG")),
-                  !0
-                );
-              })
-              .catch(() => false);
-      }),
-      (window.__OPM_SNAPSHOT_IO = o));
-  })(); /* opm-v52-block-045-2a79a37e36c6.js */
+  window.saveCancerSnapshot = async (updatedAt) => {
+    if (!window.opmClinicalScope27() || !updatedAt) return false;
+    const stamp = document.getElementById("sheetLastUpdate");
+    if (stamp) stamp.textContent = "آخر تحديث للأورام: " + new Date(updatedAt).toLocaleString("ar-EG", {timeZone: "Africa/Cairo"});
+    return true;
+  };
+  window.restoreCancerSnapshot = async () => false;
+  /* opm-v52-block-045-2a79a37e36c6.js */
   !(function () {
     "use strict";
     const t = "dashboard_chronic_latest_v17_1OPM27_SCOPED_CHRONIC_______________________",
@@ -3836,7 +3628,9 @@ try {
       m = "",
       S = OPM27.year("chronic"),
       v = new Date().getMonth() + 1,
-      y = !1;
+      y = !1,
+      chronicComplete = false;
+    const chronicSapByNid = new Map();
     const b = (t) => document.getElementById(t),
       _ = (t) =>
         String(t ?? "")
@@ -3900,20 +3694,16 @@ try {
         .match(/[-+]?\d+(?:\.\d+)?/);
       return e ? Number(e[0]) : NaN;
     }
-    function I(t) {
-      const e = new Set(["مريض سكر", "مريض ضغط", "مريض قلب", "سكر عشوائي", "الضغط الانقباضي", "الضغط الانبساطي", "التاريخ"]),
-        r = n
-          .map((t, e) => ({ h: t, n: _(t), i: e }))
-          .filter((t) => !e.has(t.h))
-          .filter((t) => /نتيجة|فحص|تحليل|مكتمل|تنفيذ|إجراء|حالة|موقف|result|test|completed|status|done/i.test(t.n));
-      return r.length
-        ? r.some((e) => {
-            const n = String(null == t[e.i] ? "" : t[e.i]).trim();
-            return (
-              !!n && (/تم|منفذ|مكتمل|ظهرت|نتيجة|done|complete|completed|finished|resulted/i.test(_(n)) || !Number.isNaN(x(n)))
-            );
-          })
-        : k(t);
+    function I(row) {
+      if (!k(row)) return false;
+      for (let index = 0; index < n.length; index++) {
+        const header = _(n[index]), value = _(row[index]);
+        // Administrative registration is not a clinical examination status.
+        if (!/^(?:حالة الفحص|موقف الفحص|حالة التنفيذ|موقف التنفيذ|exam status|screening status)$/.test(header)) continue;
+        if (/^(?:لم |غير |لا |ملغي|معلق|pending|cancelled|not |incomplete)/.test(value)) return false;
+      }
+      // Each discovery rule also requires its own valid measured values.
+      return true;
     }
     function F(t) {
       if (!k(t) || !R(t) || M(A(t, "مريض سكر"))) return !1;
@@ -4018,17 +3808,9 @@ try {
           : "بنها_قليوب" === e
             ? ["araby qalyoubia", "بنها", "قليوب", "qalyoubia", "qalyoub"]
             : [];
-      if (!n.length) return !0;
-      const r = [];
-      s >= 0 && r.push(t[s]);
-      const o = a[_("اليوزر")];
-      void 0 !== o && o !== s && r.push(t[o]);
-      for (let e = 0; e < t.length; e++) e !== s && e !== o && r.push(t[e]);
-      for (const t of r) {
-        const e = _(t).replace(/\s+/g, " ");
-        if (n.some((t) => e === t || e.includes(t))) return !0;
-      }
-      return !1;
+      if (!n.length) return true;
+      const workplace = s >= 0 ? _(t[s]).replace(/\s+/g, " ") : "";
+      return n.some(area => workplace === area || workplace.includes(area));
     }
     function q() {
       return r.filter(k).filter(R);
@@ -4048,83 +3830,69 @@ try {
         '<option value="">كل المستخدمين</option>' + e.map((t) => '<option value="' + E(t) + '">' + E(t) + "</option>").join("")),
         e.includes(p) ? (t.value = p) : ((p = ""), (t.value = "")));
     }
+    function chronicPatientKey(row) {
+      const id = value => String(value ?? "").trim().replace(/^0+(?=\d)/, "");
+      const sap = id(A(row, "sap"));
+      if (/^[1-9]\d*$/.test(sap)) return "s:" + sap;
+      const nid = id(A(row, "nationalId"));
+      if (!/^\d{14}$/.test(nid)) return "";
+      const knownSap = chronicSapByNid.get(nid);
+      return knownSap ? "s:" + knownSap : chronicSapByNid.has(nid) ? "" : "n:" + nid;
+    }
+    function patientCount(rows, filter = () => true) {
+      const people = new Set();
+      for (const row of rows) {
+        const key = chronicPatientKey(row);
+        if (key && filter(row)) people.add(key);
+      }
+      return people.size;
+    }
     function J() {
-      const t = q(),
-        e = new Date(),
-        n = OPM27.year("chronic"),
-        r = t.filter((t) => {
-          const e = C(A(t, "التاريخ"));
-          return e && e.getFullYear() === n;
-        }),
-        o = r.filter((t) => {
-          const n = C(A(t, "التاريخ"));
-          return n && n.getMonth() === e.getMonth();
-        }),
-        i = t.filter((t) => M(A(t, "مريض سكر"))).length,
-        c = t.filter((t) => M(A(t, "مريض ضغط"))).length,
-        a = t.filter((t) => M(A(t, "مريض قلب"))).length,
-        s = t.filter(F).length,
-        l = t.filter(O).length;
-      [
-        ["chronicTotal", t.length],
-        ["chronicDiabetes", i],
-        ["chronicPressure", c],
-        ["chronicDiabetesDiscovery", s],
-        ["chronicPressureDiscovery", l],
-        ["chronicHeart", a],
-        ["chronicYtd", r.length],
-        ["chronicMonth", o.length],
-      ].forEach((t) => {
-        const e = b(t[0]);
-        e && (e.textContent = OPM27.blank("chronic") ? "—" : t[1].toLocaleString("en-US"));
+      const rows = q(), today = OPM27.year("chronic"), currentMonth = Number(OPM27Rules.cairo().slice(5, 7));
+      const entries = [
+        ["chronicDiabetes", "السكر", "diabetes", row => M(A(row, "مريض سكر"))],
+        ["chronicPressure", "الضغط", "pressure", row => M(A(row, "مريض ضغط"))],
+        ["chronicDiabetesDiscovery", "اكتشاف سكر", "diabetesDiscovery", F],
+        ["chronicPressureDiscovery", "اكتشاف ضغط", "pressureDiscovery", O],
+        ["chronicHeart", "القلب", "heart", row => M(A(row, "مريض قلب"))],
+      ];
+      const available = y && !OPM27.blank("chronic"), people = available ? patientCount(rows) : 0;
+      const display = value => !available || (!chronicComplete && !value) ? "—" :
+        (chronicComplete ? "" : "≥ ") + value.toLocaleString("en-US");
+      const metric = (id, value) => { const el = b(id); if (el) el.textContent = display(value); };
+      metric("chronicTotal", people);
+      metric("chronicYtd", people);
+      metric("chronicMonth", available ? patientCount(rows, row => C(A(row, "التاريخ"))?.getMonth() === currentMonth - 1) : 0);
+      const badge = b("chronicYearBadge");
+      if (badge) badge.textContent = today;
+      const bars = b("chronicDiseaseBars");
+      const counts = entries.map(([id, label, filter, condition]) => {
+        const count = available ? patientCount(rows, condition) : 0;
+        metric(id, count);
+        return { label, filter, count };
       });
-      const d = b("chronicYearBadge");
-      (d && (d.textContent = n),
-        z(t, n),
-        (function (t, e, n, r) {
-          const o = b("chronicDiseaseBars");
-          if (!o) return;
-          const i = [
-              ["السكر", "diabetes", e],
-              ["الضغط", "pressure", n],
-              ["اكتشاف سكر", "diabetesDiscovery", q().filter(F).length],
-              ["اكتشاف ضغط", "pressureDiscovery", q().filter(O).length],
-              ["القلب", "heart", r],
-            ],
-            c = Math.max(1, ...i.map((t) => t[2]));
-          o.innerHTML = i
-            .map((e) => {
-              const n = t ? Math.round((e[2] / t) * 1e3) / 10 : 0,
-                r = Math.round((e[2] / c) * 100);
-              return (
-                '<button type="button" class="ch16-disease" data-chronic-action="' +
-                e[1] +
-                '" aria-label="عرض ' +
-                E(e[0]) +
-                '"><span class="ch16-top"><b>' +
-                E(e[0]) +
-                "</b><strong>" +
-                e[2].toLocaleString("en-US") +
-                '</strong></span><span class="ch16-meta"><em>' +
-                n.toLocaleString("en-US") +
-                '% من إجمالي الأشخاص</em><small>اضغط لعرض السجلات</small></span><span class="ch16-track"><i style="width:' +
-                r +
-                '%"></i></span></button>'
-              );
-            })
-            .join("");
-        })(t.length, i, c, a),
-        W(),
-        "function" == typeof window.chronicUpdateWorkDays && window.chronicUpdateWorkDays());
+      if (bars) {
+        const peak = Math.max(1, ...counts.map(row => row.count));
+        bars.innerHTML = counts.map(({label, filter, count}) =>
+          '<button type="button" class="ch16-disease" data-chronic-action="' + filter + '"' + (available ? "" : " disabled") +
+          '><span class="ch16-top"><b>' + E(label) + '</b><strong>' + display(count) +
+          '</strong></span><span class="ch16-meta"><em>' + (available && chronicComplete ? (people ? Math.round(count / people * 1000) / 10 : 0) + "% من إجمالي الأشخاص" : "الحصيلة الكاملة غير مؤكدة") +
+          '</em><small>عرض السجلات</small></span><span class="ch16-track"><i style="width:' +
+          Math.round(count / peak * 100) + '%"></i></span></button>').join("");
+      }
+      z(rows, today);
+      W(rows);
+      window.chronicUpdateWorkDays?.();
     }
     function z(t, e) {
       const n = b("chronicMonths");
       if (!n) return;
-      const r = new Array(12).fill(0);
-      for (const n of t) {
-        const t = C(n[l]);
-        t && t.getFullYear() === e && r[t.getMonth()]++;
+      const months = Array.from({ length: 12 }, () => new Set());
+      for (const row of t) {
+        const date = C(row[l]), key = chronicPatientKey(row);
+        if (key && date?.getFullYear() === e) months[date.getMonth()].add(key);
       }
+      const r = months.map(month => month.size), peak = Math.max(1, ...r);
       n.innerHTML = [
         "يناير",
         "فبراير",
@@ -4144,7 +3912,7 @@ try {
             '<div class="ch10-month ' +
             (e + 1 === v ? "active" : "") +
             '" style="--month-level:' +
-            Math.round((r[e] / Math.max(1, ...r)) * 100) +
+            Math.round((r[e] / peak) * 100) +
             '%" role="button" tabindex="0" aria-pressed="' +
             (e + 1 === v) +
             '" data-chronic-month="' +
@@ -4152,7 +3920,7 @@ try {
             '"><span>' +
             t +
             "</span><b>" +
-            r[e].toLocaleString("en-US") +
+            (y && (chronicComplete || r[e]) ? (chronicComplete ? "" : "≥ ") + r[e].toLocaleString("en-US") : "—") +
             "</b></div>",
         )
         .join("");
@@ -4163,11 +3931,11 @@ try {
     function V(t, e, n, r) {
       return t && t.getFullYear() === e && t.getMonth() + 1 === n && t.getDate() === r;
     }
-    function W() {
+    function W(rows = q()) {
       const t = b("chronicDailyGrid");
       if (!t) return;
       const e = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
-        n = q().filter((t) => {
+        n = rows.filter((t) => {
           const e = C(A(t, "التاريخ"));
           return e && e.getFullYear() === S && e.getMonth() + 1 === v;
         }),
@@ -4489,7 +4257,7 @@ try {
       try {
         return await window.updateChronicOnly();
       } catch (t) {
-        return (Y(t.message || "تعذر قراءة المصدر الجديد", "error"), null);
+        return null;
       }
     }
     // The router dispatches the same region twice (click + scheduled paint).
@@ -4506,6 +4274,7 @@ try {
     }
     ((window.saveChronicSnapshot = j),
       (window.restoreChronicSnapshot = () => Promise.resolve(false)),
+      (window.chronicReadStatus27 = Y),
       (window.resetChronic27 = function () {
         window.cancelChronicRead27?.();
         n = [];
@@ -4516,6 +4285,8 @@ try {
         s = l = -1;
         d = u = g = f = p = w = m = "";
         y = false;
+        chronicSapByNid.clear();
+        Y("بانتظار قراءة مصدر الأمراض المزمنة", "loading");
         S = OPM27.year("chronic");
         nt();
         b("chronicModalDetails")?.replaceChildren();
@@ -4593,16 +4364,25 @@ try {
       (window.chronicIsLoaded = function () {
         return y;
       }),
-      (window.chronicApplyFreshData = function (t, e, i) {
+      (window.chronicApplyFreshData = function (t, e, i, complete = true) {
         if (!Array.isArray(t) || !Array.isArray(e)) throw new Error("بيانات المبادرة الثانية غير صحيحة");
         if (!t.length || new Set(t.map(_)).size !== t.length || e.some((e) => !Array.isArray(e) || e.length !== t.length))
           throw new Error("اختلاف عدد أو أسماء أعمدة المصدر عن بيانات الصفوف؛ تم الإبقاء على آخر نسخة سليمة");
         if (!i) throw new Error("وقت سحب البيانات غير متاح");
+        chronicComplete = complete;
         return (
           (S = OPM27.year("chronic")),
           (n = t),
           D(),
           (r = e),
+          chronicSapByNid.clear(),
+          r.forEach(row => {
+            const sap = String(A(row, "sap")).trim().replace(/^0+(?=\d)/, "");
+            const nid = String(A(row, "nationalId")).trim();
+            if (!/^[1-9]\d*$/.test(sap) || !/^\d{14}$/.test(nid)) return;
+            const known = chronicSapByNid.get(nid);
+            chronicSapByNid.set(nid, known === undefined || known === sap ? sap : null);
+          }),
           (o = i),
           (y = !0),
           (window.__chronicSnapshotPromise = j().catch(function (t) {
@@ -4610,7 +4390,8 @@ try {
           })),
           G(),
           "chronic" === document.body.dataset.activeInitiative && (J(), tt()),
-          Y("متصل • " + r.length.toLocaleString("en-US") + " سجل • آخر سحب " + new Date(o).toLocaleString("ar-EG"), "ok"),
+          Y("متصل • " + r.length.toLocaleString("en-US") + " سجل • آخر سحب " +
+            new Date(o).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }), "ok"),
           r.length
         );
       }),
@@ -5164,7 +4945,7 @@ try {
       google_psa_drawn: "سحب PSA في Google Sheets",
       lab_approved: "نتيجة معتمدة بالمعمل",
       google_refused: "رفض في Google Sheets",
-      google_not_insured: "غير خاضع للتأمين (PSA)",
+      google_not_insured: "عدم تغطية التحليل المحدد",
       legacy_refused: "رفض بالمصفوفة",
       not_required: "غير مطلوب من الأصل",
       pending: "ما زال مستهدفًا",
@@ -5205,7 +4986,11 @@ try {
             return { closed: true, code: "ministry_fit", state: "excluded", source: "المصفوفة", label: v.ministry_fit };
           if(!row.note && !row.labStatus && !row.fitStatus && !row.fitResult && !row.psaStatus && !row.psaResult)return;
           const reason=S([row],t).find(item=>item.stage==="refused");
-          if(reason)return {closed:true,code:reason.code,state:"refused",label:v[reason.code],source:reason.source};
+          if (reason) {
+            const type = t.toLowerCase();
+            return {closed:true,code:reason.code,state:"refused",label:v[reason.code],source:reason.source,
+              date:row[type+"RefusalDate"] || row[type+"StatusDate"] || ""};
+          }
         },
       );
       if(scoped){

@@ -425,3 +425,47 @@ html[data-theme="dark"] .opm-ls-file-notes{color:#d7e6e2}html[data-theme="dark"]
 @media(max-width:1050px){#ckxFacetPanel .ckx-records-facets{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){#ckxFacetPanel .ckx-records-facets{grid-template-columns:repeat(2,minmax(0,1fr))}#ckxPeopleTable .ckx-records-head,#ckxPeopleTable .ckx-records-tools,#ckxPeopleTable .ckx-records-results{padding-inline:.6rem}#ckxFacetPanel{padding-inline:.6rem}}
 @media print{#ckxFacetPanel,#ckxPeopleTable .ckx-records-tools,#ckxPeopleTable .ckx-records-head button,#ckxPeopleTable .ckx-records-results button{display:none!important}}
+
+/* The two overview cards share available width and keep their controls visible. */
+#overviewPanel > .nova-overview {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  align-items: stretch;
+  min-inline-size: 0;
+  inline-size: 100%;
+  gap: clamp(12px, 1.5vw, 20px);
+}
+#overviewPanel > .nova-overview > :is(.simple-main, .overview-analysis) {
+  min-inline-size: 0;
+  block-size: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+}
+#overviewPanel > .nova-overview > .overview-analysis { order: 1; }
+#overviewPanel > .nova-overview > #opmOrderReadNotice27 { grid-column: 1 / -1; order: 2; }
+#overviewPanel .v112-overview-row { height: auto !important; }
+#overviewPanel .v112-overview-row > span, #overviewPanel .ov-row-sub {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: normal !important;
+}
+.ckx-service-counts.states27 :is(.ckx-kpi-present, .ckx-kpi-remaining) {
+  min-block-size: 66px;
+  min-inline-size: 0;
+  border-inline-start-width: 4px;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.ckx-service-counts.states27 .ckx-kpi-present { border-inline-start-color: #087a70; }
+.ckx-service-counts.states27 .ckx-kpi-remaining { border-inline-start-color: #b26911; }
+.ckx-service-counts.states27 :is(.ckx-kpi-present, .ckx-kpi-remaining):focus-visible {
+  outline: 3px solid var(--accent, #2584a0);
+  outline-offset: 2px;
+}
+@media (max-width: 615px) {
+  #overviewPanel > .nova-overview { grid-template-columns: minmax(0, 1fr); }
+  #overviewPanel .v112-overview-body { display: grid !important; grid-template-columns: minmax(0, 1fr); }
+  #overviewPanel .v112-overview-breakdown > div, #overviewPanel .ov-sym2-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)) !important;
+  }
+}
