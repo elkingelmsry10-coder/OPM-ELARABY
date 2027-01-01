@@ -273,9 +273,10 @@ function inferIdentityColumns(e, t, n) {
   return !s && d > -1 && (r[d] = "الرقم القومي"), !o && c > -1 && c !== d && (r[c] = "رقم التليفون"), !l && g > -1 && g !== d && g !== c && (r[g] = "رقم الساب"), r;
 }
 const orderHeaders = ["FIT", "PSA"].map(kind => [
-  "رقم طلب "+kind, "رقم إحالة "+kind, kind+" Request ID", kind+" Referral ID", "رقم الطلب", "Request ID", "Referral ID"
+  "رقم طلب "+kind, "رقم إحالة "+kind, kind+" Request ID", kind+" Referral ID"
 ].map(v=>normalizeText(v)));
-const protectedLabels=new Set(orderHeaders.flat());
+const genericOrderHeaders=["رقم الطلب","رقم الإحالة","Request ID","Referral ID"].map(v=>normalizeText(v));
+const protectedLabels=new Set(orderHeaders.flat().concat(genericOrderHeaders));
 function findLabHeader(matrix, colMap, lab) {
   let index = 0;
   let bestScore = 0;
@@ -346,15 +347,22 @@ async function processSheets({
       const {index: r, labels: p, columns: c, matched, headerKeys} = findLabHeader(i, colMap, l);
       // Never infer SAP, phone or national ID from an order number.
       const labels = p.map(key=>normalizeText(key));
-      const orders = orderHeaders.map(aliases=>{
-        for(const alias of aliases){
+      const orderIndices = aliases=>{
+        const matches=[];
+        for (const alias of aliases) {
           const index=labels.indexOf(alias);
-          if(index<0)continue;
-          if(labels.lastIndexOf(alias)!==index)throw Error("عمود رقم الطلب مكرر. راجع الملف.");
-          return index;
+          if (index<0) continue;
+          if (labels.lastIndexOf(alias)!==index) throw Error("عمود رقم الطلب مكرر. راجع الملف.");
+          matches.push(index);
         }
-        return -1;
-      });
+        return matches;
+      };
+      const orders=orderHeaders.map(orderIndices),genericOrders=orderIndices(genericOrderHeaders);
+      function observedOrder(row,indices){
+        const values=[...new Set(indices.map(i=>String(row[i]??"").trim()).filter(Boolean))];
+        if(values.length>1)throw Error("أرقام طلبات مختلفة لنوع التحليل نفسه. راجع الملف.");
+        return values[0]||"";
+      }
       const firstRowCount = report.rows;
       const nameColumn = c.indexOf("الاسم");
       p.forEach((e, n) => {
@@ -389,8 +397,8 @@ async function processSheets({
           "اسم المعمل": l,
           "تاريخ حضور المعمل": e,
           "موقف التشغيل": n,
-          "رقم طلب FIT": String(a[orders[0]] ?? "").trim(),
-          "رقم طلب PSA": String(a[orders[1]] ?? "").trim()
+          "رقم طلب FIT": observedOrder(a,orders[0]),
+          "رقم طلب PSA": observedOrder(a,orders[1])
         };
         let d = "",
           p = "",
@@ -427,6 +435,14 @@ async function processSheets({
         }
         r["موقف استلام انبوبة الfit"] = fit ? "نعم" : d;
         r["موقف تحليل ال PSA"] = psa ? "تم سحب العينة" : p;
+        // A shared column only identifies an order where exactly one service
+        // is evidenced. It can never manufacture a second order identifier.
+        const hasFIT=!!(r["موقف تحليل ال fit"]||r["موقف استلام انبوبة الfit"]||r["رقم طلب FIT"]);
+        const hasPSA=!!(r["موقف تحليل ال PSA"]||r["رقم طلب PSA"]);
+        if(hasFIT!==hasPSA){
+          const key=hasFIT?"رقم طلب FIT":"رقم طلب PSA";
+          if(!r[key])r[key]=observedOrder(a,genericOrders);
+        }
         r.__lab = t.lab;
         r.__fit = fit;
         r.__psa = psa;
