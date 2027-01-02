@@ -14,12 +14,49 @@
   const when = (v) => (!v ? "" : E.day(v) || E.day(g.__opmDate?.parse?.(v, "dmy")));
   const first = (...dates) => dates.filter(Boolean).sort()[0] || "";
   const lastOf = (...dates) => dates.filter(Boolean).sort().pop() || "";
+  function surveySite(row){
+    const value=String(row?.["موقف التشغيل"]??row?.empStatus??"").trim();
+    if(value==="قويسنا")return "QUSN";
+    if(["بنها","قليوب","بنها وقليوب","بنها_قليوب"].includes(value))return "BNQL";
+    return "OTHER";
+  }
   function location(r) {
     const code = g.__opmSite?.of?.(r) || g.__opmSite?.code?.(r.workplace) || E.site(r.workplace);
     return E.sites.includes(code) ? code : "OTHER";
   }
+  function oncologyDate(v){
+    if(!v)return "";
+    const raw=String(v).trim();
+    // The oncology K source is MM/DD/YYYY; ISO dates are already unambiguous.
+    if(/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}(?:\b|$)/.test(raw)){
+      return E.day(g.__opmDate?.parse?.(raw,"mdy"));
+    }
+    return E.day(v)||E.day(g.__opmDate?.parse?.(v,"mdy"));
+  }
   function surveyDone(r) {
     return !!g.done?.(r) && !/(?:لم\s+يتم|غير\s+منفذ|لم\s+يعمل)/.test(String(r.status || ""));
+  }
+  // Canonical net distribution logic is also available before the lazily
+  // loaded distribution UI initializes. Mirrors its open, grade and SAP rules.
+  const leadership=new Set(["N","N-1","N-2","N-3","BOD","SHAREHOLDER","SHAREHOLDERS","ADVISOR","ADVISORS"]);
+  const gradeToken=v=>String(v??"").replace(/\s+/g,"").toUpperCase();
+  function eligibleHistorically(r){
+    return !!r&&!leadership.has(gradeToken(r.jobAr||r.job||r.job_ar))&&!leadership.has(gradeToken(r.org||r.org_depth));
+  }
+  function canonicalPool(rows){
+    const seen=new Set(),out=[];
+    for(const r of rows||[]){
+      if(!r)continue;
+      const rawStatus=String(r.status??r["الحالة"]??"");
+      const clarification=String(r.clarification??r["بيان - توضيحي"]??r.note??"").replace(/[\u200e\u200f\ufeff]/g,"").replace(/\s+/g," ").trim();
+      const open=typeof g.isSurveyOpen==="function"?!!g.isSurveyOpen(r):
+        !surveyDone(r)&&(!clarification||clarification==="-"||clarification==="—"||clarification.includes("مطلوب استبيان"))&&!rawStatus.includes("مؤجل");
+      if(!open)continue;
+      const sap=String(r.sap||r.SAP||"").trim().replace(/[٠-٩]/g,c=>String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/\.0+$/,"");
+      if(sap&&sap!=="—"&&sap!=="-"){if(seen.has(sap))continue;seen.add(sap);}
+      if(eligibleHistorically(r))out.push(r);
+    }
+    return out;
   }
   function morning(att, d) {
     if (
@@ -54,7 +91,8 @@
     if (!valid) return;
     return job.finish(true).attendance.get(d);
   }
-  function build(facts, now) {
+  function* buildSteps(facts, now, currentOnly=false) {
+    let steps=0;
     const end = now > last ? last : now;
     if (end < start) return { map: new Map(), people: new Map(), omitted: 0 };
     const input = facts.input,
@@ -103,9 +141,30 @@
       p.tasks[k] = [a, z, site];
     }
     const master = input.master || [];
-    if (master.length && typeof g.done === "function") enabled.add("survey");
+    const surveyRaw=Object.prototype.hasOwnProperty.call(input,"executiveSurveyRaw")?(input.executiveSurveyRaw||[]):master;
+    const targetRules={canonicalPool,eligibleHistorically};
+    const openSurveyRows=new Set(["QUSN","BNQL"].flatMap(site=>targetRules.canonicalPool(surveyRaw.filter(r=>surveySite(r)===site))));
+    const surveyPeople=new Map();
+    for(const r of surveyRaw){
+      if((++steps&63)===0)yield;
+      const s=id(r.sap||r.SAP),site=surveySite(r);
+      if(!s||site==="OTHER"||!targetRules.eligibleHistorically(r))continue;
+      const completed=surveyDone(r);
+      if(!completed&&!openSurveyRows.has(r))continue;
+      const explicit=r["تاريخ اليوم"]??
+        (["date","التاريخ","تاريخ اليوم","تاريخ الاستبيان","Survey Date","surveyDate","survey_date"].includes(r.__serviceDateColumn)?r.__surveyDateSource:undefined)??r.surveyDate??r.survey_date??r.date;
+      const date=completed?oncologyDate(explicit):"";
+      if(completed&&!date){omitted++;continue;}
+      const record={site,open:lastOf(when(r.surveyOpenDate),when(r.hireDate||r.joinDate||r.employmentDate),start),
+        close:first(date,when(r.exitDate||r.terminationDate),end)};
+      const prior=surveyPeople.get(s);
+      if(prior&&(prior.site!==site||prior.open!==record.open||prior.close!==record.close)){prior.conflict=true;continue;}
+      if(!prior)surveyPeople.set(s,record);
+    }
+    if (surveyRaw.some(r=>surveySite(r)!=="OTHER")&&typeof g.done === "function") enabled.add("survey");
     const byNid = new Map();
     for (const r of master) {
+      if((++steps&63)===0)yield;
       const p = person(r);
       if (!p) continue;
       if (p.n) {
@@ -116,8 +175,9 @@
         }
         byNid.set(p.n, p);
       }
-      p.survey = true;
-      const surveyed = when(r.surveyDate || r.date || r["تاريخ الاستبيان"] || r.survey_date);
+
+      const surveyed = oncologyDate(r["تاريخ اليوم"]||
+        (["date","التاريخ","تاريخ اليوم","تاريخ الاستبيان","Survey Date","surveyDate","survey_date"].includes(r.__serviceDateColumn)?r.__surveyDateSource:"")||r.surveyDate||r.survey_date||r.date||r["تاريخ الاستبيان"]);
       if (surveyDone(r)) {
         if (surveyed) p.dates.push(surveyed);
         else p.noSurveyDay = true;
@@ -143,6 +203,7 @@
     const groups = g.__V50_TEST__?.groups?.() || [];
     const ready = !!(snap && Array.isArray(snap.labs) && snap.info?.lab?.loaded !== false);
     for (const r of groups) {
+      if((++steps&63)===0)yield;
       const p = person(r);
       if (!p) continue;
       for (const k of ["fit", "psa"]) if (r[k]) p.pending[k] = true;
@@ -151,6 +212,7 @@
       ...(snap?.labs || []),
       ...(snap?.events || []).filter((r) => ["done", "drawn"].includes(r.stage)),
     ]) {
+      if((++steps&63)===0)yield;
       const k = String(row.type || "").toLowerCase(),
         date = when(row.date || row.execDate);
       if (
@@ -179,6 +241,7 @@
     if (input.referenceReady && input.reference?.length && src?.ready && src.bySap) {
       enabled.add("periodic");
       for (const r of input.reference) {
+      if((++steps&63)===0)yield;
         const p = person(r);
         if (!p || !(r.sap || r.SAP)) continue;
         const hit = src.bySap.get(p.s);
@@ -206,14 +269,14 @@
       m.set(key, (m.get(key) || 0) + count);
     }
     for (const p of people.values()) {
+      if((++steps&63)===0)yield;
       if (excluded.has(p.s)) {
         omitted++;
         p.tasks = {};
         continue;
       }
       const survey = first(...p.dates);
-      if (p.survey && (!p.noSurveyDay || survey)) add(p, "survey", p.surveyOpen, survey);
-      else if (p.noSurveyDay) omitted++;
+      if (p.noSurveyDay) omitted++;
       if (enabled.has("lab")) {
         for (const k of ["fit", "psa"]) {
           if (!p.done[k] && !p.pending[k] && !(p.requests[k] !== undefined && !groups.length)) continue;
@@ -236,12 +299,21 @@
         edge(new Date(Date.parse(a) - 86400000).toISOString().slice(0, 10), site, k, -1);
       }
     }
-    // Sweep backwards. Add each completed person before opening that day. Remove them before eligibility.
+    // Survey is scoped solely by the I/operating-status source; do not
+    // reuse person.site or the lab/clinic reference membership.
+    if(enabled.has("survey"))for(const v of surveyPeople.values()){
+      if(v.conflict){omitted++;continue;}
+      if(v.open>v.close)continue;
+      edge(v.close,v.site,"survey",1);
+      edge(new Date(Date.parse(v.open)-86400000).toISOString().slice(0,10),v.site,"survey",-1);
+    }
+    // An undated current cohort can only support an explicitly labeled estimate today.
     const totals = new Map();
-    for (const d of E.span(start, end).reverse()) {
+    for (const d of (currentOnly?[end]:E.span(start,end).reverse())) {
+      if((++steps&63)===0)yield;
       for (const [key, n] of deltas.get(d) || []) totals.set(key, (totals.get(key) || 0) + n);
       for (const k of enabled)
-        for (const site of E.sites) {
+        for (const site of k==="survey"?["QUSN","BNQL"]:E.sites) {
           const row = [
             d,
             site,
@@ -260,6 +332,24 @@
         }
     }
     return { map: ranges, people, omitted };
+  }
+  function build(facts,now,currentOnly=false){
+    const gen=buildSteps(facts,now,currentOnly);let result;
+    do{result=gen.next();}while(!result.done);
+    return result.value;
+  }
+  async function buildAsync(facts,now,currentOnly=false,alive=()=>true){
+    const gen=buildSteps(facts,now,currentOnly);
+    const time=()=>typeof performance!=="undefined"?performance.now():Date.now();
+    let until=time()+7;
+    for(;;){
+      if(!alive())return null;
+      const r=gen.next();if(r.done)return r.value;
+      if(time()>=until){
+        await new Promise(resolve=>setTimeout(resolve,0));
+        until=time()+7;
+      }
+    }
   }
   function match(index, date, swipes) {
     if (!swipes?.size) return;
@@ -285,5 +375,5 @@
     }
     return counts;
   }
-  g.OPMRewind = { build, match, morning, surveyDone };
+  g.OPMRewind = { build, buildAsync, match, morning, surveyDone, oncologyDate, canonicalPool, eligibleHistorically, surveySite };
 })(window);
