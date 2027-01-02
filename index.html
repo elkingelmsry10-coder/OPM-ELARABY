@@ -57,7 +57,7 @@ html[data-theme="dark"] #opmSessionRestore{--restore-bg:#0a141c;--restore-surfac
 .opm-restore-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.opm-restore-preview i{height:38px;border:1px solid var(--restore-line);border-radius:8px}
 #opmSessionRestore [data-restore-actions]:not([hidden]){margin-top:12px}#opmSessionRestore:has([data-restore-actions]:not([hidden])) .opm-loading-track::before{animation:none}
 @media(prefers-reduced-motion:reduce){.opm-loading-track::before{animation:none}}
-</style><meta name="viewport" content="width=device-width,initial-scale=1"><meta content="6.10.0" name="opm-build"><meta content="no-referrer" name="referrer"><link rel="preload" as="style" href="assets/opm-portal.css?v=0162df41565f"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-03.js?v=f5c99e19f903"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-04.js?v=d5a6aa0c5cf5"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-05.js?v=caf59e4ef819"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-06.js?v=3e64c179e7d8"><link rel="preload" as="font" type="font/woff2" href="assets/cairo-arabic.woff2?v=748022f50c42" crossorigin><link rel="preload" as="font" type="font/woff2" href="assets/cairo-latin.woff2?v=82c13cbd1352" crossorigin><meta name="opm-release" content="6.6.0"><meta name="opm-shell-revision" content="4502fd67893b1c98"><meta name="opm-shell-build" content="1798848491759"><title>OPM | ELARABY</title><link href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23103d45%22%2F%3E%3Cpath%20d%3D%22M16%205l9%204v8c0%205-9%2010-9%2010S7%2022%207%2017V9z%22%20fill%3D%22none%22%20stroke%3D%22%238ae1c6%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2015h3l2-4%203%209%202-5h3%22%20fill%3D%22none%22%20stroke%3D%22%23eef8ed%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" rel="icon" type="image/svg+xml"><meta content="#0B2236" id="themeColorMeta" name="theme-color"><meta content="OH-DS-1.0-20261007" name="dashboard-build"><link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin><script>
+</style><meta name="viewport" content="width=device-width,initial-scale=1"><meta content="6.10.0" name="opm-build"><meta content="no-referrer" name="referrer"><link rel="preload" as="style" href="assets/opm-portal.css?v=0162df41565f"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-03.js?v=834de7a149ab"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-04.js?v=d5a6aa0c5cf5"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-05.js?v=d2890bb726e5"><link rel="preload" as="script" fetchpriority="low" href="assets/opm-startup-06.js?v=8ecf357452a0"><link rel="preload" as="font" type="font/woff2" href="assets/cairo-arabic.woff2?v=748022f50c42" crossorigin><link rel="preload" as="font" type="font/woff2" href="assets/cairo-latin.woff2?v=82c13cbd1352" crossorigin><meta name="opm-release" content="6.6.0"><meta name="opm-shell-revision" content="b45a6b827e62d811"><meta name="opm-shell-build" content="1798848697898"><title>OPM | ELARABY</title><link href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23103d45%22%2F%3E%3Cpath%20d%3D%22M16%205l9%204v8c0%205-9%2010-9%2010S7%2022%207%2017V9z%22%20fill%3D%22none%22%20stroke%3D%22%238ae1c6%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M10%2015h3l2-4%203%209%202-5h3%22%20fill%3D%22none%22%20stroke%3D%22%23eef8ed%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" rel="icon" type="image/svg+xml"><meta content="#0B2236" id="themeColorMeta" name="theme-color"><meta content="OH-DS-1.0-20261007" name="dashboard-build"><link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin><script>
 if("serviceWorker" in navigator && window.isSecureContext){
   const registerShell = () => navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
   let lastUpdate=Date.now();
@@ -103,7 +103,7 @@ var u=(e.__ehNativeFetch||e.fetch.bind(e))(o,{method:"POST",headers:{"Content-Ty
     if(!response.ok)throw Error("HTTP "+response.status);
     return e.__opmTransport52.decode(await response.json());
   } finally {clearTimeout(timer);signal?.removeEventListener("abort",abort);}
-},e.__opmGatewayAuthCall=function(params,timeout){
+},e.__opmGatewayAuthCall=function(params,timeout,signal){
   const payload={...params},endpoint=String(e.OPM_GATEWAY_URL||e.OPM_CONFIG?.gateway||"");
   if(payload.op!=="login"&&payload.op!=="ping"&&!payload.token)payload.token=e.__opmAuthToken?.()||"";
   const track=payload.op==="hb";
@@ -112,7 +112,7 @@ var u=(e.__ehNativeFetch||e.fetch.bind(e))(o,{method:"POST",headers:{"Content-Ty
     e.__opmGatewayConnectivity=packet;
     e.document.dispatchEvent(new CustomEvent("opmGatewayConnectivity",{detail:packet}));
   };
-  return e.__opmPostGateway(endpoint,payload,{timeout,keepalive:payload.op==="bye"}).then(reply=>{
+  return e.__opmPostGateway(endpoint,payload,{timeout,signal,keepalive:payload.op==="bye"}).then(reply=>{
     if(payload.op!=="session"&&payload.token&&payload.token===e.__opmAuthToken?.()&&reply?.gw?.reasonCode==="unauthorized"){
       e.document.dispatchEvent(new CustomEvent("opmAuthUnauthorized",{detail:{message:reply.errors?.[0]?.message||""}}));
     }
@@ -451,7 +451,7 @@ restore();}();}();
 <style id="opm-v156-initial-data-css">html.opm-initial-data-pending #uiDataNotice{display:none!important}</style>
 
  <script id="ROOT_PREPAINT_STATE_20260913">!function(){try{var t=localStorage.getItem("dashboardRegion")||"all";["all","قويسنا","بنها_قليوب","باقي_المواقع"].indexOf(t)<0&&(t="all");var e="oncology";try{localStorage.setItem("activeInitiative","oncology"),localStorage.setItem("lastDashboardTab","overview")}catch(t){}if("باقي_المواقع"===t){e="oncology";try{localStorage.setItem("activeInitiative","oncology")}catch(t){}}document.documentElement.setAttribute("data-dashboard-region",t),document.documentElement.setAttribute("data-dashboard-initiative",e)}catch(t){document.documentElement.setAttribute("data-dashboard-region","all"),document.documentElement.setAttribute("data-dashboard-initiative","oncology")}}();</script>
-<script src="assets/opm-js-bundle-02-v71.js?v=d738a5471302" defer></script>
+<script src="assets/opm-js-bundle-02-v71.js?v=b53fd7f312dc" defer></script>
  
 
 
@@ -507,30 +507,35 @@ restore();}();}();
 <section aria-label="لوحة القيادة التنفيذية" class="panel tab-pane regional-board" data-dashboard-pane="regionalDaily" id="dailyRegionalOperationsPanel">
   <div class="regional-controls" role="group" aria-label="فلاتر التقرير">
     <div class="regional-controls-main">
-      <div class="regional-presets" role="group" aria-label="الفترة">
+      <div class="regional-fields ex-period-fields">
+        <details class="ex-date-menu" open><summary><b>الفترة</b><span data-ex-range>اختر الفترة</span></summary><div class="ex-date-inputs"><span class="ex-period-title">فترة التقرير <small>تشمل تاريخ البداية والنهاية</small></span>
+        <label class="ex-date-label"><span>من تاريخ</span> <input aria-label="من تاريخ" id="dailyOpDateFrom" type="date" min="2026-01-01" max="2026-12-31" dir="ltr"></label>
+        <label class="ex-date-label"><span>إلى تاريخ</span> <input aria-label="إلى تاريخ" id="dailyOpDateTo" type="date" min="2026-01-01" max="2026-12-31" dir="ltr"></label>
+        </div></details>
+        <label class="regional-scope"><span>المنطقة</span>
+          <select id="dailyOpRegion">
+            <option value="all">إجمالي المنطقتين</option>
+            <option value="قويسنا">قويسنا</option>
+            <option value="بنها_قليوب">بنها وقليوب</option>
+          </select>
+        </label>
+      </div>
+      <details class="ex-secondary" open>
+        <summary>اختصارات الفترة والتصدير</summary>
+        <div class="ex-secondary-tools">
+      <div class="regional-presets" role="group" aria-label="اختصارات الفترة">
         <button data-daily-preset="latest" type="button" aria-pressed="true">آخر يوم عمل</button>
         <button data-daily-preset="today" type="button" aria-pressed="false">اليوم</button>
         <button data-daily-preset="week" type="button" aria-pressed="false">الأسبوع</button>
         <button data-daily-preset="month" type="button" aria-pressed="false">الشهر</button>
         <button data-daily-preset="all" type="button" aria-pressed="false">الكل</button>
       </div>
-      <div class="regional-fields">
-        <label>من <input id="dailyOpDateFrom" type="date" dir="ltr"></label>
-        <label>إلى <input id="dailyOpDateTo" type="date" dir="ltr"></label>
-        <label class="regional-scope">المنطقة
-          <select id="dailyOpRegion">
-            <option value="all">جميع المناطق</option>
-            <option value="قويسنا">قويسنا</option>
-            <option value="بنها_قليوب">بنها وقليوب</option>
-            <option value="باقي_المواقع">باقي المواقع</option>
-            <option value="unknown">غير مربوط بمنطقة</option>
-          </select>
-        </label>
-      </div>
       <div class="regional-control-actions">
         <button type="button" id="ex143Print" class="regional-print" title="طباعة التقرير التنفيذي"><span class="regional-btn-icon" data-region-icon="print"></span>طباعة</button>
         <button type="button" id="ex143Export" class="regional-export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg>تصدير Excel</button>
       </div>
+        </div>
+      </details>
     </div>
     <div class="regional-filter-meta" id="regionalFilterNotice" hidden>
       <span id="dailyRegionalLastDay" dir="auto" role="status">بانتظار البيانات</span>
@@ -542,7 +547,7 @@ restore();}();}();
       <div><span class="regional-icon" data-region-icon="bars"></span><h2 id="regionalComparisonTitle">الموقف التنفيذي للمناطق</h2></div>
       <div class="regional-scope-actions">
         <span id="regionalActivePeriod" class="regional-period-pill" dir="auto">آخر يوم عمل</span>
-        <span id="regionalSummaryScope" class="regional-context">جميع المناطق</span>
+        <span id="regionalSummaryScope" class="regional-context">إجمالي المنطقتين</span>
         <button type="button" class="regional-reset" id="regionalResetScope" data-ex-region="all" hidden>عرض الكل</button>
       </div>
     </header>
@@ -585,23 +590,23 @@ restore();}();}();
 <div class="panel tab-pane" data-dashboard-pane="details" id="opsPanel"><h2>لوحة المتابعة التفاعلية للحالات</h2><div class="muted">اضغط على أي بطاقة لعرض الأشخاص الحقيقيين فورًا. الربط بين النتيجة والإجراء يعتمد فقط على الحقول المسجلة في البيانات.</div><div class="ops-tabs" id="opsTabs"><button class="ops-active" data-ops="all">كل الحالات</button><button data-ops="completed">نفذ التحليل وظهرت نتيجة</button><button data-ops="pending">مطلوب تحليل ولم ينفذ بعد</button><button data-ops="highfit">FIT مرتفع ≥ 117</button><button data-ops="scopeHigh">FIT مرتفع + له منظار مسجل</button><button data-ops="psaResult">PSA ظهرت له نتيجة</button><button data-ops="prostateResult">PSA نتيجة + تأكيد بروستاتا مسجل</button><button data-ops="followup">كل حالات المتابعة المسجلة</button></div><div class="grid" id="opsCards"></div><div class="ops-filterbar"><input id="opsSearch" placeholder="بحث بالاسم أو SAP أو الموقع"><select id="opsSite"><option value="">كل المواقع</option></select><select id="opsType"><option value="all">كل المسارات</option><option value="FIT">FIT فقط</option><option value="PSA">PSA فقط</option></select><button onclick="clearOps()">إعادة ضبط</button><button onclick="exportRowsToExcel()">تصدير Excel كامل</button></div><div class="muted" id="opsCount"></div><div style="overflow:auto"><table><thead><tr><th>الاسم</th><th>رقم التليفون</th><th>نشاط</th><th>SAP</th><th>الرقم القومي</th><th>الموقع</th><th>قرية السكن</th><th>مركز السكن</th><th>موقف التشغيل</th><th>المسار</th><th>حالة التنفيذ</th><th>نتيجة FIT</th><th>نتيجة PSA</th><th>الإجراء المسجل</th></tr></thead><tbody id="opsRows"></tbody></table></div></div></main><div class="report-footer"><strong>مجموعة شركات العربي</strong> — الجهة المنفذة بالتعاون مع <strong>وزارة الصحة والسكان</strong> • مبادرات الرعاية الصحية للعاملين</div><div aria-hidden="true" hidden="" id="opm-legacy-compat-nodes" style="display:none!important"><span id="chronicStatusDot"></span><button id="sheetRefreshBtn" type="button"></button><span id="sheetLastUpdate"></span><span id="attendanceLabStatus"></span><div id="highfit"></div><div id="mohStats"></div><input id="labRefApiUrl" type="hidden"><button id="labRefApiTest" type="button"></button></div>
 
 <script src="assets/opm-js-bundle-05-v71.js?v=b5afb3c9f844" defer></script>
-<script src="assets/opm-startup-03.js?v=f5c99e19f903" defer></script>
+<script src="assets/opm-startup-03.js?v=834de7a149ab" defer></script>
 
 <script src="assets/opm-startup-04.js?v=d5a6aa0c5cf5" defer></script>
 
 
 
 
-<link rel="stylesheet" href="assets/opm-daily.css?v=e9b1ae5247e3">
+<link rel="stylesheet" href="assets/opm-daily.css?v=43379cb2abd7">
 <link rel="stylesheet" href="assets/opm-lab-ui.css?v=5ccbffd9d3b4">
-<script src="assets/opm-booking-region.js?v=492700211e1f" defer></script>
-<script src="assets/opm-startup-05.js?v=caf59e4ef819" defer></script>
+<script src="assets/opm-booking-region.js?v=ecd390c88fd2" defer></script>
+<script src="assets/opm-startup-05.js?v=d2890bb726e5" defer></script>
 
 
 
 
 
-<script src="assets/opm-startup-06.js?v=3e64c179e7d8" defer></script>
+<script src="assets/opm-startup-06.js?v=8ecf357452a0" defer></script>
 
 
 
@@ -611,9 +616,9 @@ restore();}();}();
 
 
 
-<script src="assets/opm-daily-model.js?v=3d76293d6afa" defer></script>
+<script src="assets/opm-daily-model.js?v=cd5e26c65045" defer></script>
 <script defer src="assets/opm-target-engine.js?v=9810862eac9f"></script>
-<script src="assets/opm-rewind.js?v=765c94f2b1f7" defer></script>
-<script defer src="assets/opm-targets.js?v=3fa9ee0ef50f"></script>
-<script src="assets/opm-daily.js?v=3b6337576fbe" defer></script>
+<script src="assets/opm-rewind.js?v=5391f86467ad" defer></script>
+<script defer src="assets/opm-targets.js?v=e43a5152bbee"></script>
+<script src="assets/opm-daily.js?v=8a44d1c8b3bd" defer></script>
 </body></html>
