@@ -50,8 +50,8 @@ const checkupSources = {
   periodic: P,
   initiative: n,
   hearing: i,
-  periodic2026: executionSource("SAP_دوري_2026_AUTO", "2026"),
-  periodic2027: executionSource("SAP_دوري_2027_AUTO", "2027"),
+  periodic2026: executionSource("SAP_دوري_2026_AUTO", "2026", [["Person ID"], ["Date Perf."]]),
+  periodic2027: executionSource("SAP_دوري_2027_AUTO", "2027", [["Person ID"], ["Date Perf."]]),
   initiative2026: executionSource("SAP_مبادرة_2026_AUTO", "2026"),
   initiative2027: executionSource("SAP_مبادرة_2027_AUTO", "2027"),
   hearingDates: executionSource("سمعيات", null, null)
