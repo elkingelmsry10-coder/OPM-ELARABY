@@ -2880,12 +2880,21 @@ html[data-theme="dark"] #opmDailyReview {
 @media(prefers-reduced-motion:reduce){#opmDailySourceStatus::before{animation:none}}
 #dailyRegionalOperationsPanel.regional-board[data-daily-review] > #opmDailyReview[inert]:not([hidden]) { display:none!important }
 
+#opmDailyReview .cx .cx-key p { color:#edfffa; font-size:14px; padding-inline-start:12px }
+#opmDailyReview .cx-key strong[data-visit-count][data-unavailable] {font-size:24px;white-space:nowrap}
+@media (max-width: 760px) {#opmDailyReview .cx .cx-key p {padding-inline-start:0;text-align:center;font-size:13px}}
+
 #opmDailyReview .cx-key .cx-unit {display:block;color:#ddfff4;font-size:12px;font-weight:500;margin:2px 0 6px}
 
-#opmDailyReview .rv-split,#opmDailyReview .cx-work{align-items:start}
-#opmDailyReview .rv-person{min-height:0;padding:.5rem .7rem}
-#opmDailyReview .cx-list{max-height:none;overflow:visible}
-#opmDailyReview .rv-rows{max-height:none;overflow:visible}
+/* Compact primary totals. */
+#opmDailyReview .cx-primary-compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;grid-column:1/-1}
+#opmDailyReview .cx-primary-compare>div{display:grid;gap:2px;background:#ffffff17;border-radius:10px;padding:8px;text-align:center;min-width:0}
+#opmDailyReview .cx-primary-compare small{color:#d6f7ef;font-size:12px;overflow-wrap:anywhere}
+#opmDailyReview .cx-primary-compare b{font-size:clamp(16px,3vw,25px);color:#fff;overflow-wrap:anywhere}
+#opmDailyReview .cx .cx-item{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}
+#opmDailyReview .cx-subdetails summary{padding:8px;font-weight:700;cursor:pointer}
+#opmDailyReview .cx-subdetails .cx-twin{margin-top:8px}
+@media(max-width:390px){#opmDailyReview .cx-primary-compare{gap:4px}#opmDailyReview .cx-primary-compare>div{padding:5px}#opmDailyReview .cx-primary-compare small{font-size:10px}}
 
 /* Reuse the original split layout for the three services. */
 #opmDailyReview .rv-simple-person{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(38px,auto);align-items:center;text-align:start;border:0;border-bottom:1px solid var(--dr-edge);width:100%;background:transparent;min-height:48px;padding:8px 0;cursor:pointer}
@@ -3035,95 +3044,95 @@ html[data-theme="dark"] #opmDailyReview {
 #opmDailyReview .rv-simple .rv-diff .tg-diff bdi{display:inline-block;white-space:nowrap;overflow-wrap:normal}
 
 /* Regional execution, confined to the daily service comparison. */
-#opmDailyReview .rv-exec27 {
+#opmDailyReview .rv-exec20 {
   --ex-blue: #215fb5;
   --ex-pad: clamp(12px, 2.2cqi, 26px);
   display:block; min-width:0; background:var(--dr-bg);
   border:1px solid var(--dr-edge); border-radius:18px;
   overflow-wrap:anywhere; font-size:14px; line-height:1.7;
 }
-html[data-theme=dark] #opmDailyReview .rv-exec27 {--ex-blue:#86c3ff}
-#opmDailyReview .rv-exec27 :is(button,header,h4){margin:0}
-#opmDailyReview .rv-exec27 button {
+html[data-theme=dark] #opmDailyReview .rv-exec20 {--ex-blue:#86c3ff}
+#opmDailyReview .rv-exec20 :is(button,header,h4){margin:0}
+#opmDailyReview .rv-exec20 button {
   cursor:pointer; border:0; color:inherit; background:none; padding:2px 5px;
   font:inherit; border-radius:6px; min-height:40px; max-width:100%; white-space:normal;
 }
-#opmDailyReview .rv-exec27 button:hover {background-color:#5f9d971b}
-#opmDailyReview .rv-exec27 button:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
-#opmDailyReview .rv-exec27 button:disabled {cursor:default}
-#opmDailyReview .rv-exec27 :is(header,.ex-gap,.ex-context) {
+#opmDailyReview .rv-exec20 button:hover {background-color:#5f9d971b}
+#opmDailyReview .rv-exec20 button:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+#opmDailyReview .rv-exec20 button:disabled {cursor:default}
+#opmDailyReview .rv-exec20 :is(header,.ex-gap,.ex-context) {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px;
 }
-#opmDailyReview .rv-exec27 header bdi {font:600 13px/1.6 Arial,sans-serif;font-variant-numeric:tabular-nums}
-#opmDailyReview .rv-exec27 header h3 {font-size:17px;font-weight:800}
-#opmDailyReview .rv-exec27 small {display:block;font-size:12px;font-weight:500;color:var(--dr-dim)}
-#opmDailyReview .rv-exec27 .ex-summary {display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr)}
-#opmDailyReview .rv-exec27 .ex-target {
+#opmDailyReview .rv-exec20 header bdi {font:600 13px/1.6 Arial,sans-serif;font-variant-numeric:tabular-nums}
+#opmDailyReview .rv-exec20 header h3 {font-size:17px;font-weight:800}
+#opmDailyReview .rv-exec20 small {display:block;font-size:12px;font-weight:500;color:var(--dr-dim)}
+#opmDailyReview .rv-exec20 .ex-summary {display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr)}
+#opmDailyReview .rv-exec20 .ex-target {
   color:#fff;background:radial-gradient(ellipse at 0 100%,#118878 0,transparent 69%),#064b50;
   padding:var(--ex-pad);border-start-start-radius:17px;display:flex;flex-direction:column;gap:16px;
 }
-#opmDailyReview .rv-exec27 .ex-target header {padding-bottom:12px;border-bottom:1px solid #ffffff38;font-size:17px}
-#opmDailyReview .rv-exec27 .ex-target :is(header bdi,small){color:#c7f5eb}
-#opmDailyReview .rv-exec27 .ex-target-values {display:flex;flex:1;align-items:center;gap:10px}
-#opmDailyReview .rv-exec27 .ex-target-values>div {flex:1;min-width:0}
-#opmDailyReview .rv-exec27 .ex-target-values>div+div {padding-inline-start:14px;border-inline-start:1px solid #ffffff38}
-#opmDailyReview .rv-exec27 .ex-target-values span {font-size:13px}
-#opmDailyReview .rv-exec27 .ex-target-values button {display:block;font:700 clamp(28px,3.6cqi,42px)/1.25 Arial,sans-serif;color:white!important;padding:0;margin:6px 0}
-#opmDailyReview .rv-exec27 .ex-execution {padding:var(--ex-pad)}
-#opmDailyReview .rv-exec27 .ex-execution header bdi {color:var(--dr-dim)}
-#opmDailyReview .rv-exec27 .ex-line {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(52px,1fr) minmax(54px,auto);align-items:center;gap:16px;margin-block:12px}
-#opmDailyReview .rv-exec27 .ex-track {background:var(--dr-edge);display:block;height:9px;border-radius:5px}
-#opmDailyReview .rv-exec27 .ex-track i {display:block;height:100%;border-radius:5px;background:var(--dr-actual)}
-#opmDailyReview .rv-exec27 .ex-logged .ex-track i {background:var(--dr-log)}
-#opmDailyReview .rv-exec27 .ex-unknown {background:repeating-linear-gradient(45deg,var(--dr-edge) 0 3px,transparent 3px 6px)}
-#opmDailyReview .rv-exec27 .tg-number {font:700 18px/1.5 Arial,sans-serif}
-#opmDailyReview .rv-exec27 .ex-line .tg-number {font-size:26px;text-align:end}
-#opmDailyReview .rv-exec27 .tg-actual {color:var(--dr-focus)}
-#opmDailyReview .rv-exec27 .tg-logged {color:var(--ex-blue)}
-#opmDailyReview .rv-exec27 .ex-gap {border-top:1px solid var(--dr-edge);padding-top:10px}
-#opmDailyReview .rv-exec27 .tg-number.tg-diff {font-weight:700;line-height:1.6;font-family:inherit;font-size:14px;padding-inline:10px;min-height:36px}
-#opmDailyReview .rv-exec27 .tg-diff.negative {color:var(--dr-bad);background:var(--dr-low)}
-#opmDailyReview .rv-exec27 .tg-diff.positive {color:var(--dr-warn);background:var(--dr-high)}
-#opmDailyReview .rv-exec27 .tg-diff.perfect {color:var(--dr-focus);background:var(--dr-soft)}
-#opmDailyReview .rv-exec27 .tg-number.is-na {font:600 12px/1.65 var(--font,sans-serif);color:var(--dr-dim)}
-#opmDailyReview .rv-exec27 .ex-warning {color:var(--dr-warn);background:var(--dr-high);padding:12px var(--ex-pad);font-size:13px}
-#opmDailyReview .rv-exec27 .ex-table {min-width:0;border-bottom:1px solid var(--dr-edge)}
-#opmDailyReview .rv-exec27 .ex-table [role=row] {display:grid;grid-template-columns:30% 20% 20% 30%;align-items:center;border-top:1px solid var(--dr-edge);text-align:center;padding:4px var(--ex-pad);font-weight:700}
-#opmDailyReview .rv-exec27 .ex-table [role=row]>span {min-width:0}
-#opmDailyReview .rv-exec27 .ex-table [role=row]>span:first-child {text-align:start}
-#opmDailyReview .rv-exec27 .ex-table [role=row]:first-child {font-size:13px;background:var(--dr-panel);padding-block:9px;color:var(--dr-dim)}
-#opmDailyReview .rv-exec27 .ex-context {padding:7px var(--ex-pad);color:var(--dr-dim);font-size:12px}
-#opmDailyReview .rv-exec27 .ex-context button {color:var(--dr-focus);font-weight:750;font-size:13px}
-#opmDailyReview .rv-exec27 .ex-team {border-top:1px solid var(--dr-edge);padding:var(--ex-pad)}
-#opmDailyReview .rv-exec27 .ex-team>small {margin-top:12px}
-#opmDailyReview .rv-exec27 .ex-groups {display:grid;gap:clamp(18px,4cqi,48px);margin-top:16px}
-#opmDailyReview .rv-exec27 .ex-groups[data-regions="2"] {grid-template-columns:repeat(2,minmax(0,1fr))}
-#opmDailyReview .rv-exec27 .ex-groups h4 {display:flex;align-items:center;gap:10px;color:var(--dr-focus);font-size:15px;font-weight:800}
-#opmDailyReview .rv-exec27 .ex-groups h4 bdi {background:var(--dr-soft);border-radius:50%;font-size:13px;text-align:center;min-width:26px;line-height:26px}
-#opmDailyReview .rv-exec27 .ex-person {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) repeat(2, minmax(64px,17%));gap:4px;width:100%;padding:6px 2px;font-size:14px;border-radius:0;min-height:44px;text-align:center;border-bottom:1px solid var(--dr-edge)}
-#opmDailyReview .rv-exec27 .ex-person>span:first-child {text-align:start}
-#opmDailyReview .rv-exec27 .ex-person bdi {font-weight:700}
-#opmDailyReview .rv-exec27 .ex-key {font-size:12px;color:var(--dr-dim);min-height:36px}
+#opmDailyReview .rv-exec20 .ex-target header {padding-bottom:12px;border-bottom:1px solid #ffffff38;font-size:17px}
+#opmDailyReview .rv-exec20 .ex-target :is(header bdi,small){color:#c7f5eb}
+#opmDailyReview .rv-exec20 .ex-target-values {display:flex;flex:1;align-items:center;gap:10px}
+#opmDailyReview .rv-exec20 .ex-target-values>div {flex:1;min-width:0}
+#opmDailyReview .rv-exec20 .ex-target-values>div+div {padding-inline-start:14px;border-inline-start:1px solid #ffffff38}
+#opmDailyReview .rv-exec20 .ex-target-values span {font-size:13px}
+#opmDailyReview .rv-exec20 .ex-target-values button {display:block;font:700 clamp(28px,3.6cqi,42px)/1.25 Arial,sans-serif;color:white!important;padding:0;margin:6px 0}
+#opmDailyReview .rv-exec20 .ex-execution {padding:var(--ex-pad)}
+#opmDailyReview .rv-exec20 .ex-execution header bdi {color:var(--dr-dim)}
+#opmDailyReview .rv-exec20 .ex-line {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(52px,1fr) minmax(54px,auto);align-items:center;gap:16px;margin-block:12px}
+#opmDailyReview .rv-exec20 .ex-track {background:var(--dr-edge);display:block;height:9px;border-radius:5px}
+#opmDailyReview .rv-exec20 .ex-track i {display:block;height:100%;border-radius:5px;background:var(--dr-actual)}
+#opmDailyReview .rv-exec20 .ex-logged .ex-track i {background:var(--dr-log)}
+#opmDailyReview .rv-exec20 .ex-unknown {background:repeating-linear-gradient(45deg,var(--dr-edge) 0 3px,transparent 3px 6px)}
+#opmDailyReview .rv-exec20 .tg-number {font:700 18px/1.5 Arial,sans-serif}
+#opmDailyReview .rv-exec20 .ex-line .tg-number {font-size:26px;text-align:end}
+#opmDailyReview .rv-exec20 .tg-actual {color:var(--dr-focus)}
+#opmDailyReview .rv-exec20 .tg-logged {color:var(--ex-blue)}
+#opmDailyReview .rv-exec20 .ex-gap {border-top:1px solid var(--dr-edge);padding-top:10px}
+#opmDailyReview .rv-exec20 .tg-number.tg-diff {font-weight:700;line-height:1.6;font-family:inherit;font-size:14px;padding-inline:10px;min-height:36px}
+#opmDailyReview .rv-exec20 .tg-diff.negative {color:var(--dr-bad);background:var(--dr-low)}
+#opmDailyReview .rv-exec20 .tg-diff.positive {color:var(--dr-warn);background:var(--dr-high)}
+#opmDailyReview .rv-exec20 .tg-diff.perfect {color:var(--dr-focus);background:var(--dr-soft)}
+#opmDailyReview .rv-exec20 .tg-number.is-na {font:600 12px/1.65 var(--font,sans-serif);color:var(--dr-dim)}
+#opmDailyReview .rv-exec20 .ex-warning {color:var(--dr-warn);background:var(--dr-high);padding:12px var(--ex-pad);font-size:13px}
+#opmDailyReview .rv-exec20 .ex-table {min-width:0;border-bottom:1px solid var(--dr-edge)}
+#opmDailyReview .rv-exec20 .ex-table [role=row] {display:grid;grid-template-columns:30% 20% 20% 30%;align-items:center;border-top:1px solid var(--dr-edge);text-align:center;padding:4px var(--ex-pad);font-weight:700}
+#opmDailyReview .rv-exec20 .ex-table [role=row]>span {min-width:0}
+#opmDailyReview .rv-exec20 .ex-table [role=row]>span:first-child {text-align:start}
+#opmDailyReview .rv-exec20 .ex-table [role=row]:first-child {font-size:13px;background:var(--dr-panel);padding-block:9px;color:var(--dr-dim)}
+#opmDailyReview .rv-exec20 .ex-context {padding:7px var(--ex-pad);color:var(--dr-dim);font-size:12px}
+#opmDailyReview .rv-exec20 .ex-context button {color:var(--dr-focus);font-weight:750;font-size:13px}
+#opmDailyReview .rv-exec20 .ex-team {border-top:1px solid var(--dr-edge);padding:var(--ex-pad)}
+#opmDailyReview .rv-exec20 .ex-team>small {margin-top:12px}
+#opmDailyReview .rv-exec20 .ex-groups {display:grid;gap:clamp(18px,4cqi,48px);margin-top:16px}
+#opmDailyReview .rv-exec20 .ex-groups[data-regions="2"] {grid-template-columns:repeat(2,minmax(0,1fr))}
+#opmDailyReview .rv-exec20 .ex-groups h4 {display:flex;align-items:center;gap:10px;color:var(--dr-focus);font-size:15px;font-weight:800}
+#opmDailyReview .rv-exec20 .ex-groups h4 bdi {background:var(--dr-soft);border-radius:50%;font-size:13px;text-align:center;min-width:26px;line-height:26px}
+#opmDailyReview .rv-exec20 .ex-person {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) repeat(2, minmax(64px,17%));gap:4px;width:100%;padding:6px 2px;font-size:14px;border-radius:0;min-height:44px;text-align:center;border-bottom:1px solid var(--dr-edge)}
+#opmDailyReview .rv-exec20 .ex-person>span:first-child {text-align:start}
+#opmDailyReview .rv-exec20 .ex-person bdi {font-weight:700}
+#opmDailyReview .rv-exec20 .ex-key {font-size:12px;color:var(--dr-dim);min-height:36px}
 @container (max-width:800px) {
-  #opmDailyReview .rv-exec27 .ex-summary {grid-template-columns:minmax(0,1fr)}
-  #opmDailyReview .rv-exec27 .ex-target {border-start-end-radius:17px;gap:10px}
-  #opmDailyReview .rv-exec27 .ex-target header {padding-bottom:7px}
-  #opmDailyReview .rv-exec27 .ex-target-values button {margin:0}
-  #opmDailyReview .rv-exec27 .ex-groups[data-regions="2"] {grid-template-columns:minmax(0,1fr)}
+  #opmDailyReview .rv-exec20 .ex-summary {grid-template-columns:minmax(0,1fr)}
+  #opmDailyReview .rv-exec20 .ex-target {border-start-end-radius:17px;gap:10px}
+  #opmDailyReview .rv-exec20 .ex-target header {padding-bottom:7px}
+  #opmDailyReview .rv-exec20 .ex-target-values button {margin:0}
+  #opmDailyReview .rv-exec20 .ex-groups[data-regions="2"] {grid-template-columns:minmax(0,1fr)}
 }
 @container (max-width:520px) {
-  #opmDailyReview .rv-exec27 .ex-line {grid-template-columns:minmax(0,1fr) auto;gap:6px 8px}
-  #opmDailyReview .rv-exec27 .ex-track {grid-row:2;grid-column:1/-1;height:7px}
-  #opmDailyReview .rv-exec27 .ex-table :is([role=row] span,button) {font-size:12px}
-  #opmDailyReview .rv-exec27 .ex-table .tg-number {padding-inline:2px;min-height:40px}
-  #opmDailyReview .rv-exec27 .ex-table .tg-number:not(.tg-diff,.is-na) {font-size:16px}
-  #opmDailyReview .rv-exec27 .ex-table [role=row] {grid-template-columns:26% 21% 21% 32%;padding-inline:7px}
-  #opmDailyReview .rv-exec27 .ex-context {gap:0}
-  #opmDailyReview .rv-exec27 .ex-person {font-size:13px}
+  #opmDailyReview .rv-exec20 .ex-line {grid-template-columns:minmax(0,1fr) auto;gap:6px 8px}
+  #opmDailyReview .rv-exec20 .ex-track {grid-row:2;grid-column:1/-1;height:7px}
+  #opmDailyReview .rv-exec20 .ex-table :is([role=row] span,button) {font-size:12px}
+  #opmDailyReview .rv-exec20 .ex-table .tg-number {padding-inline:2px;min-height:40px}
+  #opmDailyReview .rv-exec20 .ex-table .tg-number:not(.tg-diff,.is-na) {font-size:16px}
+  #opmDailyReview .rv-exec20 .ex-table [role=row] {grid-template-columns:26% 21% 21% 32%;padding-inline:7px}
+  #opmDailyReview .rv-exec20 .ex-context {gap:0}
+  #opmDailyReview .rv-exec20 .ex-person {font-size:13px}
 }
 @media print {
-  #opmDailyReview .rv-exec27 {print-color-adjust:exact}
-  #opmDailyReview .rv-exec27 :is(.ex-summary,tr,.ex-person){break-inside:avoid}
+  #opmDailyReview .rv-exec20 {print-color-adjust:exact}
+  #opmDailyReview .rv-exec20 :is(.ex-summary,tr,.ex-person){break-inside:avoid}
 }
 
 /* Executive comparison v2: one visual hierarchy, shared across annual releases.
@@ -3803,7 +3812,7 @@ body[data-active-tab=regionalDaily]:has(#dailyRegionalOperationsPanel.active[dat
  #dailyRegionalOperationsPanel[data-daily-review=compare] .regional-controls-main button{padding-inline:6px!important}
  #opmDailyReview .ev-board .ev-page.ev-single .ev-table [role=columnheader]{font-size:13px}
 }
-/* Five executive views share controls and a single responsive comparison board. */
+/* Four executive views share controls and a single responsive comparison board. */
 html:not([data-theme=dark]) #opmDailyReview .ev-board{--ev-ink:#122e3c;--ev-edge:#dae5ea;--ev-surface:#f5f9fa;--ev-axis:#e8eef2;--ev-green:#006e65;--ev-greenbar:#079988;--ev-blue:#2858a8;--ev-bluebar:#5684d2;--ev-dim:#516875;--ev-warn:#a24c0b;--ev-good:#e2f5ef}
 #opmDailyReview .ev-board .ev-top{margin:0 0 12px;gap:14px}
 #opmDailyReview .ev-board .ev-top .rv-tabs{padding:0!important;background:none!important;display:grid;gap:0;border:0!important;border-bottom:1px solid var(--ev-edge)!important;border-radius:0!important}
@@ -4111,92 +4120,4 @@ html[data-theme=dark] #opmDailyReview .ev-board .ev-page [data-kind=clinic] .ev-
 @media screen and (min-width:900px) {
  #opmDailyReview .ev-board .ev-pages{position:relative}
  #opmDailyReview .ev-board .ev-pages>.ev-page[hidden][inert]{display:block!important;content-visibility:hidden!important;opacity:0!important;pointer-events:none!important;position:absolute!important;inset:0!important;overflow:clip!important;user-select:none}
-}
-
-
-/* The fifth view and the dated all-area ledger are scoped to this panel. */
-#opmDailyReview .ev-board .ev-top .rv-tabs{grid-template-columns:repeat(5,minmax(0,1fr))!important}
-#opmDailyReview .ev-board .ev-top .rv-tabs button{padding-inline:6px!important;white-space:nowrap}
-#opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"]{--cols:minmax(0,1fr) repeat(4,16%)}
-#opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"] .ev-person>[data-team-service]>button{min-width:30px;min-height:35px}
-#opmDailyReview .ev-board .ev-page .ev-table.ev-activity-only>[role=row]{grid-template-columns:1fr 1.25fr 1.25fr 1.35fr}
-#opmDailyReview .ev-board .ev-page .ev-time{display:block;margin-top:6px;color:var(--ev-dim);font-weight:600;font-size:12px;line-height:1.8;font-variant-numeric:tabular-nums}
-#opmDailyReview .ev-board .ev-page .ev-time:is([data-status=late],[data-status=invalid],[data-status=failed],[data-status=missed]){color:var(--ev-warn)}
-#opmDailyReview .ev-board .ev-page.ev-single .ev-stamp{font-size:14px;line-height:1.65;flex-wrap:wrap;gap:3px 12px}
-#opmDailyReview .ev-board .ev-page.ev-single .ev-stamp [data-status=late]{font-weight:750;color:#ffebbb}
-#opmDailyReview .ev-board .ev-note:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin-block:5px 14px}
-#opmDailyReview .ev-board .ev-note [role=status]{display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 23px}
-#opmDailyReview .ev-board .ev-note [role=status] span{font-size:13px}
-#opmDailyReview .ev-board .ev-note button{font-size:13px;padding:2px 10px!important;color:var(--ev-green)!important;border:1px solid currentColor!important;background:none!important;border-radius:8px;min-height:34px}
-#opmDailyReview[data-scope-changing] .ev-board .ev-pages,
-#opmDailyReview[data-scope-changing] .ev-board .ev-note{visibility:hidden}
-#opmDailyReview .ev-board [data-stock-fields][hidden],
-#opmDailyReview .ev-board [data-balance-retry][hidden],
-#opmDailyReview .ev-board [data-lab-split][hidden]{display:none!important}
-#opmDailyReview .ev-board [data-lab-split]:not([hidden]){width:100%;margin-top:6px;font-size:12px;line-height:1.55}
-#opmDailyReview .ev-board .ev-combined [data-lab-split]{color:var(--ev-dim)}
-#opmDailyReview .ev-board .ev-split-head{font-weight:650;margin:0 0 5px}
-#opmDailyReview .ev-board .ev-split-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-#opmDailyReview .ev-board .ev-split-grid>span{border-radius:8px;background:var(--ev-surface);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:5px 0}
-#opmDailyReview .ev-board .ev-split-grid bdi{font-size:12px;direction:rtl;font-weight:550}
-#opmDailyReview .ev-board .ev-split-grid b{font-size:16px;color:var(--ev-green);line-height:1.45}
-#opmDailyReview .ev-board .ev-single .ev-split-grid span{background:#ffffff1c}
-#opmDailyReview .ev-board .ev-single .ev-split-grid b{font-size:21px;color:inherit}
-#opmDailyReview .ev-board .ev-page .ev-clinic-lines{display:flex;flex-wrap:wrap;align-items:center;padding:9px var(--space);gap:4px 26px;font-size:14px;color:var(--ev-dim);border-block-start:1px solid var(--ev-edge)}
-#opmDailyReview .ev-board .ev-page .ev-clinic-lines small{font-size:13px;margin-inline-start:auto}
-#opmDailyReview .ev-board .ev-page .ev-clinic-lines strong{color:var(--ev-ink);margin-inline-end:7px}
-#opmDailyReview .ev-board .ev-page .ev-clinic-lines button{font-size:16px!important;font-weight:700!important;padding-inline:3px!important;color:var(--ev-blue)!important}
-#opmDailyReview .ev-board .ev-page.ev-combined .ev-stock .ev-heading[data-category=initiative] .ev-symbol{color:var(--ev-green)}
-@media screen and (max-width:1220px){
-  #opmDailyReview .ev-board .ev-top{flex-wrap:wrap}
-  #opmDailyReview .ev-board .ev-top .rv-tabs{flex-basis:100%}
-}
-@media screen and (max-width:900px){
-  #opmDailyReview .ev-board .ev-top .rv-tabs button svg{display:none}
-}
-@media (max-width:760px){
-  #opmDailyReview .ev-board .ev-page .ev-table.ev-activity-only>[role=row][data-overview-region]{grid-template-columns:minmax(0,1fr)}
-  #opmDailyReview .ev-board .ev-page .ev-context>span{display:block}
-  #opmDailyReview .ev-board .ev-page .ev-context button{margin-block-start:6px}
-}
-@media screen and (max-width:620px){
-  #dailyRegionalOperationsPanel.active[data-daily-review=compare] #opmDailyReview .ev-board .ev-top .rv-tabs{grid-template-columns:repeat(6,minmax(0,1fr))!important}
-  #opmDailyReview .ev-board .ev-top .rv-tabs button{grid-column:span 2;font-size:13px!important;padding-inline:0!important;min-height:43px!important}
-  #opmDailyReview .ev-board .ev-top .rv-tabs button:nth-child(n+4){grid-column:span 3}
-  #opmDailyReview .ev-board .ev-note:not([hidden]){padding:10px 12px;font-size:13px}
-  #opmDailyReview .ev-board .ev-note [role=status]{display:block;flex:1 1 170px}
-  #opmDailyReview .ev-board .ev-note [role=status] span{display:block;font-size:12px}
-  #opmDailyReview .ev-board .ev-note button{min-height:39px;padding:4px 7px!important}
-  #opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"]{--cols:minmax(0,1fr) repeat(4,17%);font-size:12px}
-  #opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"] .ev-area span{font-size:12px}
-  #opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"] :is(.ev-area,.ev-person){padding-inline:6px!important;gap:1px}
-  #opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"] .ev-area strong{font-size:13px;overflow-wrap:anywhere}
-  #opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"] .ev-person>bdi:first-child{font-size:13px}
-  #opmDailyReview .ev-board .ev-page .ev-group[data-columns="4"] [data-team-service] small{font-size:10px}
-  #opmDailyReview .ev-board .ev-page .ev-clinic-lines{gap:5px 14px}
-  #opmDailyReview .ev-board .ev-page .ev-clinic-lines small{margin-inline-start:0}
-  #opmDailyReview .ev-board .ev-page.ev-combined .ev-stock .ev-time{margin:0;flex-basis:100%}
-  #opmDailyReview .ev-board [data-lab-split]:not([hidden]){margin-top:0}
-}
-@media print{
-  #opmDailyReview .ev-board .ev-note [data-balance-retry],#opmDailyReview .ev-board .ev-page[hidden]{display:none!important}
-  #opmDailyReview .ev-board .ev-page .ev-comparison,#opmDailyReview .ev-board [data-lab-split]{break-inside:avoid;print-color-adjust:exact}
-}
-
-/* Use the selected date on paper. The global navigation heading carries
-   today's date even for a historical selection and belongs to the screen. */
-@media print{
-  body[data-active-tab="regionalDaily"]:has(#dailyRegionalOperationsPanel.active[data-daily-review="compare"]) .ui-page-heading,
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] .regional-controls,
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] #opmDailyReview .ex-day-menu,
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] #opmDailyReview .ev-context button{display:none!important}
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] #opmDailyReview::before{display:block;content:"OPM · المستهدف والتنفيذ 2027";font-size:18px;font-weight:800;margin-bottom:6px}
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] #opmDailyReview .ev-board,
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] #opmDailyReview .ev-pages,
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] #opmDailyReview .ev-page:not([hidden]),
-  #dailyRegionalOperationsPanel.active[data-daily-review="compare"] #opmDailyReview .ev-sheet{break-before:auto!important;break-inside:auto!important;contain:none!important;overflow:visible!important}
-  #opmDailyReview .ev-board .ev-page .ev-team-title,#opmDailyReview .ev-board .ev-page .ev-area{break-after:avoid}
-  #opmDailyReview .ev-board .ev-page .ev-group{break-inside:avoid}
-  #opmDailyReview .ev-board .ev-page .ev-team{padding:8px 12px;margin-block-start:8px}
-  #opmDailyReview .ev-board .ev-page .ev-person,#opmDailyReview .ev-board .ev-page .ev-area{min-height:28px!important}
 }
