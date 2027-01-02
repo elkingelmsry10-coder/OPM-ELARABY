@@ -21,7 +21,7 @@ var OPMTargetEngine = (function () {
     OPM_المستهدفات_اليومية: columns,
     OPM_التغطية: ["fromDay", "toDay", "service", "attendanceComplete"],
     OPM_الاستحقاق: ["fromDay", "toDay", "sap", "region", "service"],
-    SAP_حضور_2027_أرشيف: [
+    SAP_حضور_2026_أرشيف: [
       "Personnel Number",
       "Log.date",
       "Time",
@@ -49,7 +49,7 @@ var OPMTargetEngine = (function () {
     if (!m) return "";
     const a = m[1].length === 4 ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]],
       d = a.map((x) => x.padStart(2, "0")).join("-");
-    return +a[0] === 2027 && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d
+    return +a[0] === 2026 && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d
       ? d
       : "";
   }
@@ -64,7 +64,7 @@ var OPMTargetEngine = (function () {
   function span(a, b) {
     a = day(a);
     b = day(b);
-    if (!a || !b || b < a) fail("راجع تاريخ البداية والنهاية في ٢٠٢٧.");
+    if (!a || !b || b < a) fail("راجع تاريخ البداية والنهاية في ٢٠٢٦.");
     const list = [];
     for (let t = Date.parse(a); t <= Date.parse(b); t += 86400000)
       list.push(new Date(t).toISOString().slice(0, 10));
@@ -253,11 +253,11 @@ var OPMTargetEngine = (function () {
         ranges.push([a, z, s, b, k]);
         return;
       }
-      if (name === "SAP_حضور_2027_أرشيف") {
+      if (name === "SAP_حضور_2026_أرشيف") {
         const d = day(v[1]),
           s = id(v[0]),
           op = code(v[3]);
-        if (!d) fail("تاريخ حركة SAP غير صالح. ارفع أيام ٢٠٢٧ فقط.");
+        if (!d) fail("تاريخ حركة SAP غير صالح. ارفع أيام ٢٠٢٦ فقط.");
         if (!op) {
           invalid++;
           bad.add(d);

@@ -7,15 +7,15 @@
   const labels = { [Q]: Q, [B]: "بنها وقليوب" };
   const measures = [
     ["survey", "الاستبيانات المنفذة", "استبيانات جديدة من العمود F في المبادرات", "master", "initiative"],
-    ["fit", "استلام عينة FIT", "المطابق مع المعمل من الاستلام المؤكد في H وI", "lab", "lab"],
-    ["psa", "سحب عينة PSA", "المطابق مع المعمل من سحب العينة في العمود J", "lab", "lab"],
+    ["fit", "استلام عينة FIT", "تسجيل المعمل مقابل الاستلام المؤكد في العمود H", "lab", "lab"],
+    ["psa", "سحب عينة PSA", "تسجيل المعمل مقابل سحب العينة في العمود I", "lab", "lab"],
     ["periodic", "حجز دوري", "P1 + P2 من العمودين G وH", "periodic", "periodic"],
     ["repeat", "التردد", "Consulation من العمود J", "periodic", "periodic"],
-    ["initiative", "حجز SAP للمبادرة", "مبادرة الأمراض المزمنة من العمود M", "initiative", "initiative"],
+    ["initiative", "حجز المبادرة", "مبادرة الأمراض المزمنة من العمود M", "initiative", "initiative"],
+    ["combined", "الدوري والتردد", "حجز دوري + التردد، دون السمعيات", "periodic", "periodic"],
   ];
-  const fields = ["survey", "fit", "psa", "p1", "p2", "periodic", "repeat", "initiative"];
-  const measureByKey = new Map(measures.map(item => [item[0],item]));
-  const blank = () => ({survey:0,fit:0,psa:0,p1:0,p2:0,periodic:0,repeat:0,initiative:0});
+  const fields = ["survey", "fit", "psa", "p1", "p2", "periodic", "repeat", "combined", "initiative"];
+  const blank = () => Object.fromEntries(fields.map((k) => [k, 0]));
   const clean = (v) =>
     String(v ?? "")
       .normalize("NFKC")
@@ -28,6 +28,8 @@
       .trim();
   const aliases = new Map(
     Object.entries({
+      ثناء: "رامي",
+      علا: "هشام",
       rami: "رامي",
       ramy: "رامي",
       hesham: "هشام",
@@ -58,7 +60,7 @@
     const index = new Map();
     for (const person of people) {
       const name = clean(person.name);
-      for (const key of [name, name.split(" ")[0], String(person.id), ...(person.dailyAliases||[]).map(clean)]) {
+      for (const key of [name, name.split(" ")[0], String(person.id)]) {
         index.set(key, index.has(key) && index.get(key) !== person.id ? null : person.id);
       }
     }
@@ -66,11 +68,11 @@
       const raw = clean(actor)
         .replace(/(^|\s)(?:م|ا|تمريض)\s*[./:]\s*/g, "$1")
         .trim();
-      const parts = index.has(raw) ? [raw] : raw.split(/\s*[,،؛;&+\/\n]\s*|\s+و\s*/u).filter(Boolean);
+      const parts = raw.split(/\s*[,،؛;&+\/\n]\s*|\s+و\s*/u).filter(Boolean);
       const ids = new Set();
       let outside = !parts.length;
       for (const part of parts) {
-        const name = index.has(part) ? part : aliases.get(part) || part;
+        const name = aliases.get(part) || part;
         const id = index.get(name);
         if (id) ids.add(id);
         else outside = true;
@@ -80,7 +82,7 @@
   }
   // Compatibility for the original gateway. It has no area column or December coverage.
   function adapt(source, raw, roster) {
-    const nurses = roster.filter((p) => p.role === "nurse" && [Q, "بنها","قليوب",B].includes(p.site));
+    const nurses = roster.filter((p) => p.role === "nurse" && [Q, "بنها"].includes(p.site));
     const resolve = lookup(nurses);
     const sites = new Map(nurses.map((p) => [p.id, p.site]));
     const rows = raw.map(({ c }) => {
@@ -97,7 +99,7 @@
       rows,
       status: "ok",
       schema: "opm-daily-v1",
-      through: "2027-11-30",
+      through: "2026-11-30",
       homeOnly: true,
       gw: { rows: rows.length },
     };
@@ -115,7 +117,7 @@
     };
     const validDate = (d) =>
       typeof d === "string" &&
-      /^2027-\d\d-\d\d$/.test(d) &&
+      /^2026-\d\d-\d\d$/.test(d) &&
       Number.isFinite(Date.parse(d)) &&
       new Date(d).toISOString().slice(0, 10) === d;
     if (
@@ -159,39 +161,30 @@
     return result;
   }
   function qty(value) {
-    if (typeof value === "number") return Number.isSafeInteger(value) && value >= 0 ? value || 0 : null;
-    if (value == null || value === "") return null;
     const text = clean(value)
       .replace(/[٠-٩۰-۹]/g, (c) => String(c.charCodeAt(0) % 16))
       .replace(/[٬,\s]/g, "");
-    return !text ? null : /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : null;
+    return !text ? 0 : /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : null;
   }
   function increase(obj, k, n) {
     obj[k] += n;
     if (k === "p1" || k === "p2") obj.periodic += n;
+    if (["p1", "p2", "periodic", "repeat"].includes(k)) obj.combined += n;
   }
   function latest(facts, team, scope, town, today) {
-    const signature = [facts, facts.owner, team, town, today, window.__dataRevision,
-      facts.events, facts.events.length, facts.input.snapshot?.audit, facts.input.snapshot?.audit?.length,
-      facts.canonicalLab?.entries, facts.canonicalLab?.entries?.length, facts.clinic?.rows,
-      team.periodic?.rows, team.periodic?.rows?.length, team.initiative?.rows, team.initiative?.rows?.length,
-      team.sap?.rows, team.sap?.rows?.length];
-    if(latestCache && signature.every((part,i)=>part===latestCache.signature[i]))
-      return latestCache.dates[scope] || "";
-    const dates = { [Q]: "", [B]: "", all: "" };
+    const regions = scope === "all" ? areas : [scope];
+    let last = "";
     const consider = (region, date) => {
-      if ((region===Q || region===B) && date >= "2027-01-01" && date <= today &&
-          date <= "2027-12-31" && date > dates[region]) dates[region]=date;
+      if (
+        regions.includes(region) &&
+        date >= "2026-01-01" &&
+        date <= today &&
+        date <= "2026-12-31" &&
+        date > last
+      )
+        last = date;
     };
-    const annualEntries=facts.annual && Array.isArray(facts.canonicalLab?.entries)?facts.canonicalLab.entries:null;
-    if(annualEntries)for(const entry of annualEntries){
-      if(dates[Q]===today&&dates[B]===today)break;
-      if(entry && entry.ours && ["FIT","PSA","fit","psa"].includes(entry.type) &&
-        (!town || entry.region!==B || town===entry.town))consider(entry.region,entry.date);
-    }
     for (const event of facts.events) {
-      if(dates[Q]===today&&dates[B]===today)break;
-      if(facts.annual && event.kind==="lab")continue;
       if (
         (event.kind === "periodicBooking" || event.kind === "repeat") &&
         (team.sap || facts.input.sources?.periodic?.byUser === false)
@@ -200,59 +193,51 @@
       if (["surveys", "lab", "periodicBooking", "repeat", "initiativeBooking"].includes(event.kind))
         consider(event.region, event.date);
     }
-    for (const row of facts.annual ? [] : facts.input.snapshot?.audit || []) {
-      if ((row.date <= dates[Q] && row.date <= dates[B]) || (row.fitStage !== "done" && row.psaStage !== "drawn")) continue;
+    for (const row of facts.input.snapshot?.audit || []) {
+      if (row.date <= last || (row.fitStage !== "done" && row.psaStage !== "drawn")) continue;
       const region = facts.resolveExcelRow(row);
       if (region.town) consider(region.region, row.date);
     }
-    const names = lookup(team.periodic?.nurses || team.initiative?.nurses || []), members = new Map();
-    function match(actor) {
-      if (!members.has(actor)) members.set(actor, names(actor));
-      return members.get(actor);
-    }
+    const match = lookup(team.periodic?.nurses || team.initiative?.nurses || []);
     for (const [date, ...v] of team.sap?.rows || [])
       loginAreas.forEach(([region, city], i) => {
         if ((!town || region !== B || town === city) && (v[i * 2] || v[i * 2 + 1])) consider(region, date);
       });
-    const places = new Map();
     for (const sheet of [team.periodic, team.initiative].filter(Boolean))
       for (const [date, place, actor, a, b, c] of sheet.rows) {
-        if ((date<=dates[Q] && date<=dates[B]) || !(qty(a) || qty(b) || qty(c)) || !match(actor).ids.length) continue;
-        if(!places.has(place))places.set(place,loc(place));
-        const [region, city] = places.get(place);
+        if (date <= last || !(qty(a) || qty(b) || qty(c)) || !match(actor).ids.length) continue;
+        const [region, city] = loc(place);
         if (!town || region !== B || city === town) consider(region, date);
       }
-    for(const r of facts.clinic?.rows||[]){
-      const [region,city]=loc(r.area);
-      if(!town||region!==B||city===town)consider(region,r.day);
-    }
-    dates.all = dates[Q] > dates[B] ? dates[Q] : dates[B];
-    latestCache = {signature,dates};
-    return dates[scope] || "";
+    return last;
   }
-  // Only canonical inputs cover the entire year. A legacy lab comparison
-  // belongs to one selected interval and must never seed another interval.
-  // The weak key is the last *accepted* model. Resetting the session drops it.
-  let indexes = new WeakMap(), latestCache, epoch=0;
-  function reset(){
-    epoch++;
-    indexes = new WeakMap();
-    latestCache = null;
-  }
-  function annualSource(input) {
-    if (!input.facts.annual || input.from < "2027-01-01" || input.to > "2027-12-31" ||
-        !input.from || !input.to || input.from > input.to ||
-        !(input.scope === "all" || areas.includes(input.scope))) return null;
-    const f = input.facts, t = input.team, periodic = f.input.sources?.periodic;
-    return [epoch, f.owner, window.__dataRevision, input.town, t, t.periodic, t.initiative, t.sap, t.roster,
-      t.periodic?.rows, t.periodic?.rows?.length, t.initiative?.rows, t.initiative?.rows?.length,
-      t.sap?.rows, t.sap?.rows?.length, f.input.snapshot?.key, f.input.snapshot?.audit,
-      f.events, f.events.length, f.input.snapshot, input.audit, input.audit?.length,
-      periodic, periodic?.byUser, periodic?.bookings, f.clinic, f.through,
-      f, f.canonicalLab, f.canonicalLab?.entries, f.canonicalLab?.entries?.length,
-    ];
-  }
-  function buckets(days) {
+  function build({
+    facts,
+    lab,
+    team,
+    ready,
+    from,
+    to,
+    scope,
+    town,
+    labFields,
+    archive = new Map(),
+    audit = facts.input.snapshot?.audit,
+  }) {
+    const people = (team.periodic?.nurses || team.initiative?.nurses || team.roster?.nurses || []).filter(
+      (p) => p.role === "nurse" && [Q, "بنها"].includes(p.site),
+    );
+    const resolve = lookup(people),
+      days = new Map(),
+      warnings = [];
+    const regions = scope === "all" ? areas : [scope];
+    const inRange = (d) => d && d >= from && d <= to;
+    const allowed = (area, city) => regions.includes(area) && (!town || area !== B || town === city);
+    const available = {
+      periodic: !!team.periodic,
+      initiative: !!team.initiative,
+      lab: !!audit && !!people.length,
+    };
     function bucket(date, region) {
       if (!days.has(date)) days.set(date, new Map());
       const day = days.get(date);
@@ -266,110 +251,22 @@
           shared: blank(),
           outside: blank(),
           people: new Map(),
-          reported: new Set(),
           invalid: new Set(),
         });
       return day.get(region);
     }
-    return bucket;
-  }
-
-  // R1's annual adapter already counted SAP bookings. Keep only evidence
-  // about the coverage of those counts. A sparse SAP feed cannot certify a
-  // zero for a missing date or assign a conflicting booking to a town.
-  function* bookingEvidence27(facts,town) {
-    const book=facts.input.sources?.bookings?.initiative;
-    const marked=new Map(),unknown=new Set();
-    const ready=facts.annual && +facts.input.sources?.year===2027 &&
-      facts.ready.initiativeBooking===true && book?.available===true && Array.isArray(book.rows);
-    const evidence={ready,marked,unknown,review:!!book?.review,source:ready?String(book.source||""):""};
-    if(!ready)return evidence;
-    let counter=0;
-    for(const rec of book.rows){
-      if((++counter&255)===0)yield;
-      const d=rec.day;
-      if(!/^2027-\d\d-\d\d$/.test(d)){evidence.review=true;continue;}
-      if(rec.area==="العباسية")continue; // outside the two supported staff regions
-      const [area,city]=loc(rec.area);
-      if(area==="unknown"){unknown.add(d);continue;}
-      if(town&&area===B&&city!==town)continue;
-      const key=d+"|"+area;
-      if(!marked.has(key))marked.set(key,{cities:new Set(),invalid:false,total:0});
-      const row=marked.get(key);
-      if(row.cities.has(city) || !Number.isSafeInteger(rec.initiative) || rec.initiative<0 ||
-        rec.invalid?.includes("initiative"))row.invalid=true;
-      else {row.cities.add(city);row.total+=rec.initiative;}
-    }
-    return evidence;
-  }
-  function initiativeStaffPair(row,id){
-    const flag=row.initiativeActors?.get(id);
-    if(!flag||row.invalid.has("initiative")||!row.reported.has("initiative"))return null;
-    const work=row.people.get(id);
-    return [flag&1?(work?.solo.initiative||0):null,flag&2?(work?.joint.initiative||0):null];
-  }
-  function* buildSteps(input) {
-    const source = annualSource(input);
-    const {
-      facts, lab, team, town,
-      audit = facts.input.snapshot?.audit
-    } = input;
-    const from = source ? "2027-01-01" : input.from,
-      to = source ? "2027-12-31" : input.to,
-      scope = source ? "all" : input.scope;
-    let workCount=0;
-    const people = (team.periodic?.nurses || team.initiative?.nurses || team.roster?.nurses || []).filter(
-      (p) => p.role === "nurse" && [Q, "بنها","قليوب",B].includes(p.site),
-    );
-    const initiativeMissing=new Set();
-    const initiativeBook=yield* bookingEvidence27(facts,town);
-    const staffIdentity27=p=>JSON.stringify([p.id,p.name,p.role,p.site,p.dailyAliases||[]]);
-    const staffMatch=!!team.initiative && JSON.stringify(people.map(staffIdentity27).sort())===
-      JSON.stringify(team.initiative.nurses.filter(p=>p.role==="nurse"&&[Q,"بنها","قليوب",B].includes(p.site)).map(staffIdentity27).sort());
-    const aliasesForSession=lookup(people),actors=new Map();
-    const resolve = actor=>{
-      if(!actors.has(actor))actors.set(actor,aliasesForSession(actor));
-      return actors.get(actor);
-    };
-    const days = new Map(), bucket = buckets(days), warnings = [];
-    const places = new Map(), actorNames = new Map();
-    const unknownByDate = new Map();
-    function unknownOn(date, n) {
-      unknownByDate.set(date,(unknownByDate.get(date) ?? 0) + n);
-    }
-    const regions = scope === "all" ? areas : [scope];
-    const inRange = (d) => d && d >= from && d <= to;
-    const allowed = (area, city) => regions.includes(area) && (!town || area !== B || town === city);
-    // The canonical producer owns order continuity. Never substitute a
-    // reconciliation count or join a test to another day/region here.
-    const canonical=facts.annual && Array.isArray(facts.canonicalLab?.entries) ? facts.canonicalLab.entries : null;
-    const available = {
-      periodic: !!team.periodic,
-      initiative: !!team.initiative,
-      lab: facts.annual ? !!canonical : !!audit && !!people.length,
-    };
     function note(date, region, text) {
       warnings.push({ date, region, text });
     }
     function post(b, actor, values) {
       const { ids, shared, outside } = resolve(actor);
-      for (const key of Object.keys(values)) {
-        const n=values[key];
+      for (const [key, n] of Object.entries(values)) {
         if (n === null) {
           b.invalid.add(key);
           if (["p1", "p2"].includes(key)) b.invalid.add("periodic");
+          if (["p1", "p2", "repeat"].includes(key)) b.invalid.add("combined");
           note(b.date, b.region, "عدد غير صالح في سجل الفريق");
           continue;
-        }
-        if(key==="initiative"){
-          if(!staffMatch){b.invalid.add(key);note(b.date,b.region,"قائمتا فريق التمريض غير متطابقتين. راجع إسناد المبادرة.");continue;}
-          if(outside)b.initiativeOutside=true;
-          b.initiativeActors??=new Map();
-          for(const id of ids)b.initiativeActors.set(id,(b.initiativeActors.get(id)||0)|(shared?2:1));
-        }
-        if(ids.length){
-          b.reported.add(key);
-          if(key==="p1"||key==="p2")b.reported.add("periodic");
         }
         if (!n) continue;
         if (!ids.length) {
@@ -387,50 +284,36 @@
       }
     }
     for (const source of ["periodic", "initiative"]) {
-      const seenAggregates=new Set();
       for (const [date, place, actor, a, b, c, total] of team[source]?.rows || []) {
-      if((++workCount&31)===0)yield;
         if (!inRange(date)) continue;
-        if(!places.has(place))places.set(place, loc(place));
-        const [region, city] = places.get(place);
+        const [region, city] = loc(place);
         if (!allowed(region, city)) {
-          if(region==="unknown" && source==="initiative" && qty(b)!==null)initiativeMissing.add(date);
           if (region === "unknown" && resolve(actor).ids.length)
             note(date, region, "سجل تمريض بدون منطقة معروفة");
           continue;
         }
         const day = bucket(date, region);
-        if (!actorNames.has(actor)) actorNames.set(actor, clean(actor));
-        const nums=[qty(a),qty(b),qty(c)];
-        const aggregate=JSON.stringify([date,city,region,actorNames.get(actor),nums[0],nums[1],nums[2]]);
-        if(seenAggregates.has(aggregate)){
-          // No row identifier in these aggregate tabs. Do not guess whether
-          // identical submissions are independent shifts or an accidental copy.
-          for(const name of source==="periodic"?["periodic","p1","p2","repeat"]:["survey","initiative"])day.invalid.add(name);
-          note(date,region,"سطران متطابقان في "+(source==="periodic"?"الكشف الدوري":"المبادرات")+" يحتاجان مراجعة قبل احتساب الفرق.");
-          continue;
-        }
-        seenAggregates.add(aggregate);
         if (source === "periodic") {
-          const [p1,p2,repeat]=nums;
+          const p1 = qty(a),
+            p2 = qty(b),
+            repeat = qty(c);
           post(day, actor, { p1, p2, repeat });
-          if (qty(total) !== p1 + p2 + repeat && ![p1, p2, repeat].includes(null) && clean(total))
-            note(date, region, "العمود L لا يطابق مجموع البنود. لا يُستخدم لإثبات الزيارات الفريدة.");
-        } else post(day, actor, { survey: nums[0], initiative: nums[1] });
+          if (clean(total) && ![p1, p2, repeat].includes(null) && qty(total) !== p1 + p2 + repeat)
+            note(date, region, "إجمالي L مختلف عن مجموع P1 وP2 والتردد. استُخدم مجموع البنود.");
+        } else post(day, actor, { survey: qty(a), initiative: qty(b) });
       }
     }
     // The regional ledger uses one unique worker per service and day, including repeated visits on separate days.
     const eventKeys = new Set();
-    const surveyMissing=new Set(), labMissing=new Set([...(facts.canonicalLab?.unresolvedDates||[]),...(town?facts.canonicalLab?.unresolvedTownDates||[]:[])]);
+    let unknown = 0;
     const kinds = new Map([
       ["surveys", "survey"],
       ["periodicBooking", "periodic"],
       ["repeat", "repeat"],
       ["initiativeBooking", "initiative"],
     ]);
-    for (const { kind, region, date, key, type, inferred, count } of facts.events) {
-      if((++workCount&31)===0)yield;
-      if (!facts.annual && kind === "lab" && inRange(date) && regions.includes(region) && ["FIT", "PSA"].includes(type)) {
+    for (const { kind, region, date, key, type, inferred } of facts.events) {
+      if (kind === "lab" && inRange(date) && regions.includes(region) && ["FIT", "PSA"].includes(type)) {
         const identity = [date, region, kind, type, key].join("|");
         if (!eventKeys.has(identity)) {
           eventKeys.add(identity);
@@ -447,18 +330,16 @@
         (metric === "periodic" || metric === "repeat")
       )
         continue;
-      if (facts.annual && metric==="survey" && region==="unknown")surveyMissing.add(date);
-      if (region === "unknown" && ["periodic", "repeat"].includes(metric)) unknownOn(date,1);
+      if (region === "unknown" && ["periodic", "repeat"].includes(metric)) unknown++;
       if (!regions.includes(region)) continue;
       const id = [date, region, kind, key].join("|");
       if (eventKeys.has(id)) continue;
       eventKeys.add(id);
-      increase(bucket(date, region).actual, metric, count ?? 1);
+      increase(bucket(date, region).actual, metric, 1);
     }
     for (const [date, ...v] of team.sap?.rows || []) {
-      if((++workCount&31)===0)yield;
       if (!inRange(date)) continue;
-      unknownOn(date,v[8]);
+      unknown += v[8];
       loginAreas.forEach(([region, city], i) => {
         if (!allowed(region, city) || !(v[2 * i] || v[2 * i + 1])) return;
         const target = bucket(date, region);
@@ -469,8 +350,7 @@
     const identity = (r, d, k) =>
       [d, k, window.__opmNormalizeId(r.sap), window.__opmNormalizeId(r.nid)].join("|");
     const ours = new Set();
-    for (const item of (facts.annual?[]:lab || [])) {
-      if((++workCount&31)===0)yield;
+    for (const item of lab || []) {
       const row = item.excel;
       if (!row) continue;
       const d = row.doneDate || row.date;
@@ -485,8 +365,7 @@
     }
     // Read the officer from the original Excel_Sync row. Tube hand-out is excluded.
     const samples = new Map();
-    for (const row of (facts.annual?[]:audit || [])) {
-      if((++workCount&31)===0)yield;
+    for (const row of audit || []) {
       if (!inRange(row.date)) continue;
       const area = facts.resolveExcelRow(row);
       if (!area.town || !regions.includes(area.region)) continue;
@@ -505,61 +384,9 @@
       }
     }
     for (const sample of samples.values()) {
-      if((++workCount&31)===0)yield;
       const { key, day, actor, conflict } = sample;
       if (conflict) note(day.date, day.region, "تعارض في اسم مسؤول عينة مكررة");
       post(day, conflict ? "" : actor, { [key]: 1 });
-    }
-    if(canonical){
-      const visited=new Set();
-      for(const item of canonical){
-      if((++workCount&31)===0)yield;
-        // Repeated references are the same registration. Distinct canonical
-        // entries can be distinct orders, even for the same worker and date.
-        if(!item || visited.has(item) || !["FIT","PSA","fit","psa"].includes(item.type))continue;
-        visited.add(item);
-        if(!inRange(item.date)||!allowed(item.region,item.town))continue;
-        const b=bucket(item.date,item.region),key=item.type.toLowerCase();
-        if(item.ours&&item.lab&&item.sameDay===true)b.moh[key]++;
-        if(item.ours){
-          const before=b.counts[key];post(b,item.attributionConflict?"":item.officer||"",{[key]:1});
-          if(item.attributionConflict)note(b.date,b.region,"مسؤول عينة غير مؤكد أو متعارض؛ العدد داخل الإجمالي دون إسناد لشخص.");
-          b.counts[key]=before+1;b.actual[key]++;b.reported.add(key);
-        }
-      }
-    }
-    return yield* selectSteps({
-      source, people, available, days, warnings, unknownByDate, labMissing,
-      canonical, surveyMissing, initiativeMissing, initiativeBook
-    }, input);
-  }
-  function* selectSteps(index, input) {
-    const {people, available, labMissing, canonical, surveyMissing, initiativeMissing, initiativeBook} = index;
-    const {team, from, to, scope, town, labFields, archive = new Map()} = input;
-    const {facts,ready} = input;
-    const rosterRegion27=person=>{
-      const [area,city]=person.site===B?[B,""]:loc(person.site);
-      return regions.includes(area) && (!town || area!==B || town===city) ? area : null;
-    };
-    const regions = scope === "all" ? areas : [scope];
-    const inRange = d => d && d >= from && d <= to;
-    const days = new Map(), bucket = buckets(days), warnings = [];
-    let workCount=0, unknown=0;
-    for (const [date,count] of index.unknownByDate) if (inRange(date)) unknown += count;
-    for (const item of index.warnings) {
-      if ((++workCount&127)===0) yield;
-      if (item.date===null) warnings.push({date:to,region:scope,text:item.text});
-      else if (inRange(item.date) && (item.region==="unknown" || regions.includes(item.region))) warnings.push(item);
-    }
-    for (const [date, rows] of index.days) {
-      if ((++workCount&31)===0) yield;
-      if (!inRange(date)) continue;
-      // Only include days present in the selected area. Clinic fields and
-      // target-only days are view-local; never mutate the underlying rollup.
-      const group = new Map();
-      for (const [area,row] of rows) if (regions.includes(area))
-        group.set(area,{...row,actual:{...row.actual}});
-      if (group.size) days.set(date,group);
     }
     if (Object.values(team).some((t) => t.through && to > t.through))
       for (const region of regions) bucket(to, region);
@@ -567,7 +394,6 @@
       if (source.through && from <= source.through && source.through < to)
         for (const region of regions) bucket(source.through, region);
     for (const [d, site] of archive.values()) {
-      if((++workCount&31)===0)yield;
       const region = site === "QUSN" ? Q : B;
       if (
         inRange(d) &&
@@ -576,118 +402,25 @@
       )
         bucket(d, region);
     }
-
-    // Keep the union across both areas. A conflicting attribution never adds
-    // a second person-day, nor does it move the person to a guessed region.
-    const clinic=facts.clinic?.version===2&&!team.sap?facts.clinic:null;
-    const byDay=new Map();
-    const areaOf=region=>region===B&&town?(town==="banha"?"بنها":"قليوب"):region;
-    if(clinic){
-      for(const r of [...clinic.rows,...clinic.summary]){
-      if((++workCount&31)===0)yield;
-        if(!inRange(r.day))continue;
-        byDay.set(r.day+"|"+r.area,r);
-        if(regions.some(region=>r.area===areaOf(region)))bucket(r.day,loc(r.area)[0]==="unknown"?B:loc(r.area)[0]);
-      }
-      if(scope==="all"&&!town)for(const [d,n] of clinic.excluded)if(inRange(d))unknown+=n;
-    }
-    const valid=rec=>Array.isArray(rec?.split)&&rec.split.length===3&&rec.split.every(n=>Number.isSafeInteger(n)&&n>=0);
-    function detail(date,region){
-      if(region!=="all"||!town)return byDay.get(date+"|"+areaOf(region));
-      // The "all" summary includes BOTH towns. Under a town filter use only
-      // disjoint, validated splits. Cross-area ambiguity has no safe subtotal.
-      const parts=[detail(date,Q),detail(date,B)].filter(Boolean);
-      if(!parts.length)return null;
-      return {split:parts.every(valid)?[0,1,2].map(i=>parts.reduce((n,r)=>n+r.split[i],0)):null,
-        conflicts:parts.reduce((n,r)=>n+(r.conflicts||0),0)};
-    }
-    if(clinic && from&&to&&to>=from&&from>="2027-01-01"&&to<="2027-12-31"){
-      const limit=Math.min(Date.parse(to),Date.parse(facts.through||facts.input.sources?.today||to));
-      for(let ms=Date.parse(from);ms<=limit;ms+=86400000)
-        for(const region of regions)bucket(new Date(ms).toISOString().slice(0,10),region);
-    }
-    for(const [date,group] of days)for(const row of group.values()){
-      if((++workCount&31)===0)yield;
-      const entry=detail(date,row.region);
-      row.clinic=[entry];row.visits=valid(entry)?entry.split:null;
-      if(clinic&&entry)for(const key of ["periodic","repeat"])row.actual[key]=entry[key];
-    }
-    function visitTotal(rows){
-      if(!rows.length||!clinic)return null;
-      if (rows.length===1 || (rows.length===2 && rows[0].date===rows[1].date)) {
-        const r=rows[0], area=rows.length===2 && rows[1].region!==r.region ? "all" : r.region;
-        const rec=detail(r.date,area);
-        if(!valid(rec)) return null;
-        const split=rec.split.slice();
-        return {split,count:split[0]+split[1]+split[2],conflicts:rec.conflicts||0,covered:1,partial:false};
-      }
-      const periods=new Map(),split=[0,0,0];let conflicts=0,covered=0;
-      for(const r of rows){
-        const old=periods.get(r.date);
-        periods.set(r.date,old && old!==r.region?"all":r.region);
-      }
-      for(const [date,area] of periods){
-        const rec=detail(date,area);
-        if(!rec)continue;
-        if(!valid(rec))return null;
-        for(let i=0;i<3;i++)split[i]+=rec.split[i];
-        conflicts+=rec.conflicts||0;covered++;
-      }
-      return covered?{split,count:split[0]+split[1]+split[2],conflicts,covered,partial:covered<periods.size}:null;
-    }
-    function personConflicts(group){
-      const days=new Set(group.map(r=>r.date));let count=0;
-      for(const date of days)count+=detail(date,scope)?.conflicts||0;
-      return count;
-    }
-
     if (!days.size) for (const region of regions) bucket(to, region);
     const dates = [...days.keys()].sort().reverse();
     const ledger = dates.flatMap((date) => regions.map((region) => bucket(date, region)));
-    const initiativeProof=row=>initiativeBook.marked.get(row.date+"|"+row.region);
-    function unresolved27(row,key,side){
-      if(!facts.annual)return false;
-      if(key==="initiative"){
-        if(side!=="actual")return !!team.initiative?.saved || !!row.initiativeOutside || initiativeMissing.has(row.date) || row.invalid.has(key);
-        const proof=initiativeProof(row);
-        return !!facts.input.sources?.cached || !!facts.input.sources?.error || initiativeBook.review || initiativeBook.unknown.has(row.date) || !!proof?.invalid ||
-          !!proof && (proof.total!==row.actual.initiative || (row.region===B&&!town&&proof.cities.size!==2));
-      }
-      if(key==="survey")return side==="actual"&&surveyMissing.has(row.date);
-      return labMissing.size>0 && (key==="fit"||key==="psa") && labMissing.has(row.date+"|"+key+"|"+(side==="actual"?"lab":"ours"));
-    }
     function value(row, key, side) {
-      const meta=measureByKey.get(key);
-      if(facts.annual && key==="initiative" && side==="actual"){
-        const proof=initiativeProof(row);
-        if(!ready.initiative || !initiativeBook.ready || !proof || proof.invalid ||
-           !Number.isSafeInteger(proof.total) || proof.total!==row.actual.initiative ||
-           !proof.total && unresolved27(row,key,side))return null;
-        return row.actual.initiative;
-      }
-      if((side==="counts"||side==="actual")&&unresolved27(row,key,side)){
-        const known=side==="actual"&&key!=="survey"?row.moh[key]:row[side][key];
-        if(!known)return null;
-      }
+      const meta = measures.find((m) => m[0] === key);
       if (side === "actual") {
         if (["fit", "psa"].includes(key))
-          return facts.annual ? (canonical?row.moh[key]:null) : ready.lab &&
+          return ready.lab &&
             Array.isArray(facts.input.snapshot?.labs) &&
             facts.input.snapshot?.info?.lab?.loaded !== false
             ? row.moh[key]
             : null;
         if (meta?.[3] === "periodic" && team.sap)
           return row.date <= team.sap.through ? row.actual[key] : null;
-        if (meta?.[3] === "periodic"){
-          if(facts.input.sources?.periodic?.byUser===false)return null;
-          if((facts.annual||clinic) && !row.clinic?.every(v=>v?.hasBookings && !v.invalid.includes(key)))return null;
-        }
-        if(key==="initiative" && facts.annual && !facts.ready.initiativeBooking)return null;
+        if (meta?.[3] === "periodic" && facts.input.sources?.periodic?.byUser === false) return null;
         return ready[meta?.[3]] ? row.actual[key] : null;
       }
-      if(facts.annual&&["fit","psa"].includes(key))return canonical?row[side][key]:null;
       const source = meta?.[4] || "periodic";
-      if (!available[source] || row.invalid.has(key) || !row.reported.has(key)) return null;
+      if (!available[source] || row.invalid.has(key)) return null;
       if (
         (team[source]?.through && row.date > team[source].through) ||
         (town && row.region === B && team[source]?.homeOnly)
@@ -702,7 +435,6 @@
       return row[side][key];
     }
     function total(group, key, side) {
-      if(group.length===1) return value(group[0],key,side);
       let sum = 0;
       for (const row of group) {
         const v = value(row, key, side);
@@ -717,29 +449,18 @@
         count = 0,
         first = "",
         last = "";
-      let incomplete=false;
       for (const row of group) {
-        if(unresolved27(row,key,side))incomplete=true;
-        let v=value(row,key,side);
-        if(v===null && side==="actual" && (key==="periodic"||key==="repeat") && facts.clinic && !team.sap){
-          const known=row.clinic?.filter(r=>r?.hasBookings&&!r.invalid.includes(key));
-          if(known?.length){incomplete=true;v=known.reduce((a,r)=>a+r[key],0);}
-        }
+        const v = value(row, key, side);
         if (v === null) continue;
         sum += v;
         count++;
         if (!first || first > row.date) first = row.date;
         if (!last || last < row.date) last = row.date;
       }
-      return { value: count ? sum : null, partial: incomplete || (count > 0 && count < group.length), first, last, count };
+      return { value: count ? sum : null, partial: count > 0 && count < group.length, first, last, count };
     }
-    // Comparisons exclude targets, which change independently of these rows.
-    // Cache only stable ledger and single-row identities within this exact view.
-    const comparisons = new WeakMap();
     function comparison(group) {
-      const keyForGroup=group.length===1?group[0]:group===ledger?ledger:null;
-      if(keyForGroup && comparisons.has(keyForGroup))return comparisons.get(keyForGroup);
-      const result=measures.map(([key, title, hint]) => {
+      return measures.map(([key, title, hint]) => {
         const a = coverage(group, key, "actual"),
           l = coverage(group, key, "counts");
         const actual = a.value,
@@ -758,23 +479,20 @@
           shared: total(group, key, "shared"),
         };
       });
-      if(keyForGroup) comparisons.set(keyForGroup,result);
-      return result;
     }
     function individuals(date) {
       const rows = [...days.get(date).values()];
       const result = [];
       for (const person of people) {
-        const home = rosterRegion27(person);
-        const worked = rows.filter((r) => r.people.has(person.id)||r.initiativeActors?.has(person.id));
+        const home = person.site === Q ? Q : B;
+        const worked = rows.filter((r) => r.people.has(person.id));
         const target = worked.length ? worked : rows.filter((r) => r.region === home);
         for (const r of target) {
           const activity = r.people.get(person.id);
           const values = {};
           for (const key of fields)
             values[key] =
-              value(r,key,"counts")===null?null:key==="initiative"?initiativeStaffPair(r,person.id):
-                [activity?.solo[key] || 0, activity?.joint[key] || 0];
+              value(r, key, "counts") === null ? null : [activity?.solo[key] || 0, activity?.joint[key] || 0];
           result.push({ person, values, region: r.region, external: activity?.external, active: !!activity });
         }
       }
@@ -782,13 +500,12 @@
         (a, b) => Number(b.active) - Number(a.active) || a.person.name.localeCompare(b.person.name, "ar"),
       );
     }
-    const result = {
+    return {
       dates,
       days,
       ledger,
       comparison,
       individuals,
-      rosterRegion27, unresolved27, initiativeStaffPair, initiativeDateField:initiativeBook.source,
       people,
       unknown,
       warnings,
@@ -805,55 +522,12 @@
         Array.isArray(facts.input.snapshot?.labs) &&
         facts.input.snapshot?.info?.lab?.loaded !== false
       ),
-      visitTotal,
-      personConflicts, personDay:!!clinic,
-      badDates:facts.clinic?.badDates||0,
-      dateField:facts.bookedOn,
       bookings: facts.input.sources?.periodic?.bookings,
       legacyBookings: facts.input.sources?.periodic?.byUser === false && !team.sap,
     };
-    if (index.source) indexes.set(result,index);
-    return result;
-  }
-  function finish(it) {
-    let r;do{r=it.next();}while(!r.done);
-    return r.value;
-  }
-  function build(input){
-    return finish(buildSteps(input));
-  }
-  function project(previous,input) {
-    const index=indexes.get(previous);
-    if(!index) return null;
-    const next=annualSource(input);
-    if(!next || next.some((v,i)=>v!==index.source[i])) return null;
-    return finish(selectSteps(index,input));
-  }
-  async function buildAsync(input,alive){
-    const started=epoch,it=buildSteps(input);
-    const channel=typeof MessageChannel==="function"?new MessageChannel():null;
-    // Let pending input, timers and source updates run too. A long chain of
-    // priority continuations can postpone timers even when each task is short.
-    let slices=0;
-    function yieldTask() {
-      return new Promise(resolve=>{
-        if (!channel || ++slices%4===0) return setTimeout(resolve,0);
-        channel.port1.onmessage=()=>resolve();
-        channel.port2.postMessage(0);
-      });
-    }
-    try{
-      for(;;){
-        if(started!==epoch||!alive()){it.return();return null;}
-        const deadline=performance.now()+8;
-        let r;do{r=it.next();if(r.done)return started===epoch&&alive()?r.value:null;}while(performance.now()<deadline);
-        await yieldTask();
-      }
-    }finally{channel?.port1.close();channel?.port2.close();}
   }
   window.OPMDailyModel = Object.freeze({
-    project, reset,
-    build,buildAsync,
+    build,
     latest,
     adapt,
     readExtract,
