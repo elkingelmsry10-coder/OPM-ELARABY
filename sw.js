@@ -1,6 +1,6 @@
 // Public immutable application assets; never serve cached HTML or API data.
-const OPM_SHELL_REVISION = "99cc191e6caba20c";
-const OPM_SHELL_BUILD = 1798851715964;
+const OPM_SHELL_REVISION = "05c32e0925ce5e0d";
+const OPM_SHELL_BUILD = 1798852019247;
 const OPM_STARTUP_ASSETS = [
   "assets/cairo-arabic.woff2?v=748022f50c42",
   "assets/cairo-latin-ext.woff2?v=da6ada83c3a8",
@@ -31,7 +31,7 @@ const OPM_STARTUP_ASSETS = [
   "assets/opm-startup-02.js?v=a0217d6a9c04",
   "assets/opm-startup-03.js?v=834de7a149ab",
   "assets/opm-startup-04.js?v=d5a6aa0c5cf5",
-  "assets/opm-startup-05.js?v=e306d5ac6924",
+  "assets/opm-startup-05.js?v=191d265bd004",
   "assets/opm-startup-06.js?v=8ecf357452a0",
   "assets/opm-survey-detailed.js?v=d51452e0d1c4",
   "assets/opm-target-engine.js?v=9810862eac9f",
